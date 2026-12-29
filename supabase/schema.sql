@@ -141,3 +141,41 @@ drop policy if exists "events admin write" on public.events;
 create policy "events admin write" on public.events for all using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "products admin write" on public.products;
 create policy "products admin write" on public.products for all using (public.is_admin()) with check (public.is_admin());
+
+-- Admin auth (email magic link): profile row per auth user.
+alter table public.profiles add column if not exists email text;
+create unique index if not exists profiles_email_idx on public.profiles (lower(email));
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, email, role)
+  values (new.id, new.email, 'fan')
+  on conflict (id) do update set email = excluded.email;
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Backfill profiles for users who signed up before this trigger existed.
+insert into public.profiles (id, email, role)
+select id, email, 'fan' from auth.users
+on conflict (id) do update set email = excluded.email;
+
+-- Admin moderation / inbox policies (dashboard also verifies server-side
+-- and uses service role only after that check).
+drop policy if exists "chat admin delete" on public.chat_messages;
+create policy "chat admin delete" on public.chat_messages for delete using (public.is_admin());
+drop policy if exists "messages admin delete" on public.messages;
+create policy "messages admin delete" on public.messages for delete using (public.is_admin());
+drop policy if exists "rsvps admin delete" on public.rsvps;
+create policy "rsvps admin delete" on public.rsvps for delete using (public.is_admin());
+drop policy if exists "profiles admin update" on public.profiles;
+create policy "profiles admin update" on public.profiles for update
+  using (public.is_admin()) with check (public.is_admin());
+
+-- To make someone admin without ADMIN_EMAILS env (after they sign in once):
+--   update public.profiles set role = 'admin' where lower(email) = 'you@example.com';

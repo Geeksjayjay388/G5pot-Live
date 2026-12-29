@@ -49,7 +49,6 @@ export default function MobileTabBar() {
               <small>CH {c.n}</small> {c.label}
             </Link>
           ))}
-          <Link href="/admin" onClick={() => setMore(false)}><small>CH 08</small> Admin</Link>
           <button onClick={() => setMore(false)}>Close</button>
         </div>
       )}
