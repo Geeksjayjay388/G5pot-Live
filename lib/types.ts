@@ -21,7 +21,6 @@ export interface Product {
   name: string;
   priceKes: number;
   sizes: string[];
-  image?: string;
   placeholder?: boolean;
 }
 
