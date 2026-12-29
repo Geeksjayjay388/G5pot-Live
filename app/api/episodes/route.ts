@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getEpisodes } from "@/lib/youtube";
+import { getEpisodes } from "@/lib/data";
 
 export const revalidate = 3600;
 

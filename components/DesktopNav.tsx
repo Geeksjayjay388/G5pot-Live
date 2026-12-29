@@ -1,10 +1,6 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import { Play, Pause } from "lucide-react";
-import { usePlayer } from "./PlayerContext";
 
 export const CHANNELS = [
   { n: "01", label: "Home", href: "/" },
@@ -13,95 +9,22 @@ export const CHANNELS = [
   { n: "04", label: "Exclusive", href: "/exclusive" },
   { n: "05", label: "Live", href: "/live" },
   { n: "06", label: "Shop", href: "/shop" },
-  { n: "07", label: "About", href: "/about" },
+  { n: "07", label: "About & Bookings", href: "/about" },
 ];
 
 export default function DesktopNav() {
   const path = usePathname();
-  const [scrolled, setScrolled] = useState(false);
-  const { current, isPlaying, togglePlay } = usePlayer();
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
   return (
-    <>
-      <div className="desktop-nav-shell">
-        <header className={`desktop-nav ${scrolled ? "scrolled" : ""}`}>
-          <Link href="/" className="wordmark">
-            G5POT<span>LIVE</span>
+    <header className="desktop-nav">
+      <Link href="/" className="wordmark">G5POT<span>LIVE</span></Link>
+      <nav aria-label="Channels">
+        {CHANNELS.map((c) => (
+          <Link key={c.href} href={c.href} className={path === c.href ? "active" : ""}>
+            <small>CH {c.n}</small>{c.label}
           </Link>
-
-          <nav aria-label="Channels">
-            {CHANNELS.map((c) => {
-              const active = path === c.href;
-              return (
-                <motion.div
-                  key={c.href}
-                  whileTap={{ scale: 0.94 }}
-                  transition={{ type: "spring", stiffness: 450, damping: 28 }}
-                  style={{ display: "inline-flex" }}
-                >
-                  <Link
-                    href={c.href}
-                    className={`nav-link ${active ? "active" : ""} ${c.href === "/live" ? "nav-link-live" : ""}`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="nav-active-liquid"
-                        className="nav-active-bg"
-                        transition={{
-                          type: "spring",
-                          stiffness: 290,
-                          damping: 22,
-                          mass: 0.72,
-                        }}
-                      />
-                    )}
-                    <span className="nav-num">{c.n}</span>
-                    <span>{c.label}</span>
-                  </Link>
-                </motion.div>
-              );
-            })}
-          </nav>
-
-          <div className="nav-right">
-            <Link href="/live" className="nav-status-link" aria-label="Broadcast status: Standby">
-              <span className="status-inline status-standby">
-                <i className="status-standby-ring" aria-hidden="true" />
-                Standby
-              </span>
-            </Link>
-            {current && (
-              <button
-                type="button"
-                className="nav-player-btn"
-                onClick={togglePlay}
-                aria-label={isPlaying ? "Pause current episode" : "Resume current episode"}
-                title={current.title}
-              >
-                {isPlaying ? <Pause size={14} /> : <Play size={14} style={{ marginLeft: 1 }} />}
-              </button>
-            )}
-          </div>
-        </header>
-      </div>
-
-      {/* Minimal mobile top bar */}
-      <div className="mobile-top-bar">
-        <Link href="/" className="wordmark">
-          G5POT<span>LIVE</span>
-        </Link>
-        <Link href="/live" className="status-inline status-standby" style={{ textDecoration: "none" }}>
-          <i className="status-standby-ring" aria-hidden="true" />
-          Standby
-        </Link>
-      </div>
-    </>
+        ))}
+      </nav>
+      <span className="on-air"><i />ON AIR</span>
+    </header>
   );
 }

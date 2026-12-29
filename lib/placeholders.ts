@@ -20,9 +20,9 @@ export const PLACEHOLDER_EVENTS: G5Event[] = [
 ];
 
 export const PLACEHOLDER_PRODUCTS: Product[] = [
-  { id: "prod-placeholder-1", name: "[PLACEHOLDER] G5POT Tee", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-tee.jpg", placeholder: true },
-  { id: "prod-placeholder-2", name: "[PLACEHOLDER] G5POT Hoodie", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-hoodie.jpg", placeholder: true },
-  { id: "prod-placeholder-3", name: "[PLACEHOLDER] G5POT Cap", priceKes: 0, sizes: ["One size"], image: "/images/merch-cap.jpg", placeholder: true },
+  { id: "prod-placeholder-1", name: "[PLACEHOLDER] G5POT Tee", priceKes: 0, sizes: ["S", "M", "L", "XL"], placeholder: true },
+  { id: "prod-placeholder-2", name: "[PLACEHOLDER] G5POT Hoodie", priceKes: 0, sizes: ["S", "M", "L", "XL"], placeholder: true },
+  { id: "prod-placeholder-3", name: "[PLACEHOLDER] G5POT Cap", priceKes: 0, sizes: ["One size"], placeholder: true },
 ];
 
 export const SCHEDULE = [

@@ -2,24 +2,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  Home,
-  PlaySquare,
-  Radio,
-  ShoppingBag,
-  Menu,
-  X,
-  ArrowUpRight,
-} from "lucide-react";
 import { CHANNELS } from "./DesktopNav";
-import { triggerBroadcastLoader } from "./BroadcastLoader";
 
 const TABS = [
-  { label: "Home", href: "/", Icon: Home },
-  { label: "Episodes", href: "/episodes", Icon: PlaySquare },
-  { label: "Live", href: "/live", Icon: Radio },
-  { label: "Shop", href: "/shop", Icon: ShoppingBag },
+  { label: "Home", href: "/" },
+  { label: "Tapes", href: "/episodes" },
+  { label: "Live", href: "/live", live: true },
+  { label: "Shop", href: "/shop" },
 ];
 
 function haptic() {
@@ -31,176 +20,47 @@ export default function MobileTabBar() {
   const router = useRouter();
   const [more, setMore] = useState(false);
 
-  // Horizontal swipe navigation between channels (ignores inputs and scrollable containers)
+  // Swipe left/right to zap between channels.
   useEffect(() => {
     let startX = 0;
-    let startY = 0;
-    let ignore = false;
-
-    const onStart = (e: TouchEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.closest("input, textarea, select, [data-no-swipe], .chat-log, .size-row, .hero-stage"))
-      ) {
-        ignore = true;
-        return;
-      }
-      ignore = false;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-    };
-
+    const onStart = (e: TouchEvent) => { startX = e.touches[0].clientX; };
     const onEnd = (e: TouchEvent) => {
-      if (ignore || more) return;
       const dx = e.changedTouches[0].clientX - startX;
-      const dy = e.changedTouches[0].clientY - startY;
-      if (Math.abs(dx) < 90 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+      if (Math.abs(dx) < 80) return;
       const idx = CHANNELS.findIndex((c) => c.href === path);
       if (idx < 0) return;
       const next = CHANNELS[idx + (dx < 0 ? 1 : -1)];
-      if (next) {
-        haptic();
-        triggerBroadcastLoader(next.href);
-        router.push(next.href);
-      }
+      if (next) { haptic(); router.push(next.href); }
     };
-
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchend", onEnd, { passive: true });
     return () => {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchend", onEnd);
     };
-  }, [path, router, more]);
+  }, [path, router]);
 
   return (
     <>
-      <AnimatePresence>
-        {more && (
-          <motion.div
-            className="more-sheet-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setMore(false)}
-          >
-            <motion.div
-              className="more-sheet glass-strong"
-              role="dialog"
-              aria-label="All channels"
-              initial={{ y: 36, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 24, opacity: 0 }}
-              transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="more-sheet-head">
-                <span className="eyebrow">All Channels</span>
-                <button
-                  type="button"
-                  className="player-icon-btn"
-                  onClick={() => setMore(false)}
-                  aria-label="Close channel menu"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {CHANNELS.filter((c) => !TABS.some((t) => t.href === c.href)).map((c) => (
-                <Link
-                  key={c.href}
-                  href={c.href}
-                  className="more-sheet-link"
-                  onClick={() => {
-                    haptic();
-                    setMore(false);
-                  }}
-                >
-                  <span>
-                    <small>{c.n}</small>
-                    {c.label}
-                  </span>
-                  <ArrowUpRight size={16} opacity={0.55} />
-                </Link>
-              ))}
-
-              <Link
-                href="/admin"
-                className="more-sheet-link"
-                onClick={() => {
-                  haptic();
-                  setMore(false);
-                }}
-              >
-                <span>
-                  <small>08</small>
-                  Admin Console
-                </span>
-                <ArrowUpRight size={16} opacity={0.55} />
-              </Link>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="mobile-tabbar-shell">
-        <nav className="mobile-tabbar" aria-label="Mobile channels">
-          {TABS.map(({ label, href, Icon }) => {
-            const active = path === href && !more;
-            return (
-              <Link
-                key={href}
-                href={href}
-                onClick={haptic}
-                className={`mobile-tab ${active ? "active" : ""}`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="mobile-tab-liquid"
-                    className="mobile-tab-liquid"
-                    transition={{
-                      type: "spring",
-                      stiffness: 300,
-                      damping: 24,
-                      mass: 0.75,
-                    }}
-                  />
-                )}
-                <Icon size={18} strokeWidth={active ? 2.2 : 1.7} style={{ position: "relative", zIndex: 1 }} />
-                <span style={{ position: "relative", zIndex: 1 }}>{label}</span>
-              </Link>
-            );
-          })}
-          <button
-            type="button"
-            className={`mobile-tab ${more ? "active" : ""}`}
-            onClick={() => {
-              haptic();
-              setMore((v) => !v);
-            }}
-            aria-expanded={more}
-          >
-            {more && (
-              <motion.span
-                layoutId="mobile-tab-liquid"
-                className="mobile-tab-liquid"
-                transition={{
-                  type: "spring",
-                  stiffness: 300,
-                  damping: 24,
-                  mass: 0.75,
-                }}
-              />
-            )}
-            <span style={{ position: "relative", zIndex: 1, display: "inline-flex" }}>
-              {more ? <X size={18} strokeWidth={2} /> : <Menu size={18} strokeWidth={1.7} />}
-            </span>
-            <span style={{ position: "relative", zIndex: 1 }}>More</span>
-          </button>
-        </nav>
-      </div>
+      {more && (
+        <div className="more-sheet" role="dialog" aria-label="More channels">
+          {CHANNELS.filter((c) => !TABS.some((t) => t.href === c.href)).map((c) => (
+            <Link key={c.href} href={c.href} onClick={() => { haptic(); setMore(false); }}>
+              <small>CH {c.n}</small> {c.label}
+            </Link>
+          ))}
+          <Link href="/admin" onClick={() => setMore(false)}><small>CH 08</small> Admin</Link>
+          <button onClick={() => setMore(false)}>Close</button>
+        </div>
+      )}
+      <nav className="mobile-tabbar" aria-label="Mobile channels">
+        {TABS.map((t) => (
+          <Link key={t.href} href={t.href} onClick={haptic} className={path === t.href ? "active" : ""}>
+            {t.live && <i className="live-dot" />}{t.label}
+          </Link>
+        ))}
+        <button onClick={() => { haptic(); setMore(!more); }} aria-expanded={more}>More</button>
+      </nav>
     </>
   );
 }

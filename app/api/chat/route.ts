@@ -21,6 +21,11 @@ export async function POST(req: Request) {
     at: new Date().toISOString(),
   };
   const supabase = getSupabaseServer();
-  if (supabase) await supabase.from("chat_messages").insert({ name: message.name, text: message.text });
-  return NextResponse.json({ ok: true, message });
+  let persisted = false;
+  if (supabase) {
+    const { error } = await supabase.from("chat_messages").insert({ name: message.name, text: message.text });
+    if (error) return NextResponse.json({ error: "Could not save message." }, { status: 500 });
+    persisted = true;
+  }
+  return NextResponse.json({ ok: true, persisted, message });
 }

@@ -27,5 +27,41 @@ npm run dev                  # http://localhost:3000
 npm run typecheck
 npm run build
 ```
-Database: run `supabase/schema.sql` in the Supabase SQL editor (RLS included).
 Deploy: Vercel + Cloudflare DNS. See docs/ROADMAP.md, docs/SECURITY.md.
+
+## Supabase setup
+
+Config is **env vars only** — never hardcode the project URL or keys, never
+commit `.env.local` (it is gitignored).
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In the Supabase dashboard: **SQL Editor → New query**, paste all of
+   [`supabase/schema.sql`](supabase/schema.sql), and run it. It is idempotent
+   (safe to re-run) and enables **Row Level Security on every table**:
+   - Public/publishable key: read-only on `episodes`, `events`, active
+     `products`, and `chat_messages`. No anon writes.
+   - `rsvps`, `messages`, and chat inserts happen only in the Next.js API
+     routes (`/api/rsvp`, `/api/booking`, `/api/chat`) using the service-role
+     key server-side, after validation, rate limiting, and chat moderation.
+   - Admin writes require a `profiles` row with `role = 'admin'`.
+3. Copy env vars (dashboard: **Project Settings → API**):
+   ```bash
+   cp .env.example .env.local
+   ```
+   ```dotenv
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable/anon key>
+   SUPABASE_SERVICE_ROLE_KEY=<service-role key — server only, never NEXT_PUBLIC_>
+   ```
+   The publishable key is browser-visible by design; RLS is what protects
+   the data. The service-role key bypasses RLS — keep it server-only, never
+   in client code, chat, or git.
+4. On Vercel: **Project → Settings → Environment Variables** — add the same
+   three vars (Production + Preview), then redeploy.
+5. Verify: `GET /api/health` returns
+   `{"ok":true,"supabase":{"configured":true,"serverConfigured":true,"reachable":true}}`
+   (booleans only, no secrets).
+
+Without Supabase configured the site still runs: episodes fall back to the
+YouTube import, events/products to marked placeholders, and the API routes
+respond with `persisted: false` instead of saving.

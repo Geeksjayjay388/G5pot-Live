@@ -25,5 +25,5 @@ export async function POST(req: Request) {
     const { error } = await supabase.from("messages").insert(row);
     if (error) return NextResponse.json({ error: "Could not save message." }, { status: 500 });
   }
-  return NextResponse.json({ ok: true, stored: Boolean(supabase) });
+  return NextResponse.json({ ok: true, persisted: Boolean(supabase), stored: Boolean(supabase) });
 }
