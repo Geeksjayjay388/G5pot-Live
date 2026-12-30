@@ -133,8 +133,6 @@ export default function BroadcastHero({ episodeCount }: { episodeCount: number }
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, delay: 0.08, ease: EASE_BROADCAST }}
           >
-            <span className="hero-signature">G5POT LIVE</span>
-            <span className="hero-sep" aria-hidden="true">/</span>
             <span className="status-inline status-standby">
               <i className="status-standby-ring" aria-hidden="true" />
               Broadcast Standby

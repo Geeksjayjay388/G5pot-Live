@@ -1,3 +1,5 @@
+import BrandLogo from "@/components/BrandLogo";
+
 export default function Loading() {
   return (
     <div className="broadcast-loader broadcast-loader-inline" role="status" aria-label="Loading broadcast">
@@ -9,8 +11,8 @@ export default function Loading() {
           <span>Tuning Signal</span>
         </p>
 
-        <div className="broadcast-loader-wordmark" aria-hidden="true">
-          G5POT<span>LIVE</span>
+        <div className="broadcast-loader-logo" aria-hidden="true">
+          <BrandLogo className="brand-logo-loader" alt="" />
         </div>
 
         <div className="broadcast-loader-eq" aria-hidden="true">

@@ -22,7 +22,7 @@ export default async function EpisodesPage() {
           >
             @hhthepriest
           </a>
-          . Play any episode directly inside the floating dock while browsing the station.
+          . Select any episode to open the full-page player, or send it to the mini dock while browsing the station.
         </p>
       </header>
 

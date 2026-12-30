@@ -1,9 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
+import BrandLogo from "./BrandLogo";
 
 /**
- * Broadcast opening sequence: G anchors firmly while 5POT LIVE slides out.
- * Monochrome only, skippable, once per visitor, respects reduced motion.
+ * Broadcast opening welcome screen.
+ * Displays the official logo cleanly; ready to swap in the custom animated
+ * intro video once provided. Monochrome only, skippable, once per visitor.
  */
 export default function Intro() {
   const [show, setShow] = useState(false);
@@ -34,11 +36,9 @@ export default function Intro() {
   if (!show) return null;
   return (
     <div className={`intro ${leaving ? "intro-leaving" : ""}`} role="presentation">
-      <div className="intro-lockup" aria-label="G5POT LIVE">
-        <span className="intro-g">G</span>
-        <span className="intro-rest-wrap">
-          <span className="intro-rest">5POT&nbsp;LIVE</span>
-        </span>
+      {/* Placeholder frame ready for upcoming animated intro video */}
+      <div className="intro-logo-wrap" aria-label="G5POT LIVE">
+        <BrandLogo className="brand-logo-intro" />
       </div>
       <p className="intro-meta">The Broadcast</p>
       <button className="intro-skip" onClick={finish}>

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Play, Pause } from "lucide-react";
 import { usePlayer } from "./PlayerContext";
+import BrandLogo from "./BrandLogo";
 
 export const CHANNELS = [
   { n: "01", label: "Home", href: "/" },
@@ -32,8 +33,8 @@ export default function DesktopNav() {
     <>
       <div className="desktop-nav-shell">
         <header className={`desktop-nav ${scrolled ? "scrolled" : ""}`}>
-          <Link href="/" className="wordmark">
-            G5POT<span>LIVE</span>
+          <Link href="/" className="wordmark" aria-label="G5POT LIVE Home">
+            <BrandLogo className="brand-logo-nav" />
           </Link>
 
           <nav aria-label="Channels">
@@ -94,8 +95,8 @@ export default function DesktopNav() {
 
       {/* Minimal mobile top bar */}
       <div className="mobile-top-bar">
-        <Link href="/" className="wordmark">
-          G5POT<span>LIVE</span>
+        <Link href="/" className="wordmark" aria-label="G5POT LIVE Home">
+          <BrandLogo className="brand-logo-mobile" />
         </Link>
         <Link href="/live" className="status-inline status-standby" style={{ textDecoration: "none" }}>
           <i className="status-standby-ring" aria-hidden="true" />

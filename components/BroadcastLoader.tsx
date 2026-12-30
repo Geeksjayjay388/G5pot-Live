@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
+import BrandLogo from "./BrandLogo";
 
 const CHANNEL_MAP: Record<string, { n: string; label: string }> = {
   "/": { n: "01", label: "Home" },
@@ -24,6 +25,7 @@ export function triggerBroadcastLoader(href: string) {
 
 function getChannelInfo(pathname: string) {
   const clean = pathname.split("?")[0].split("#")[0] || "/";
+  if (clean.startsWith("/episodes/")) return { n: "02", label: "Now Playing" };
   return CHANNEL_MAP[clean] ?? { n: "··", label: "Broadcast" };
 }
 
@@ -159,8 +161,8 @@ export default function BroadcastLoader() {
               <span>{target.label}</span>
             </p>
 
-            <div className="broadcast-loader-wordmark" aria-hidden="true">
-              G5POT<span>LIVE</span>
+            <div className="broadcast-loader-logo" aria-hidden="true">
+              <BrandLogo className="brand-logo-loader" alt="" />
             </div>
 
             <div className="broadcast-loader-eq" aria-hidden="true">

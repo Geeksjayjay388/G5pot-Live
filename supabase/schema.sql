@@ -1,4 +1,4 @@
--- G5POT LIVE — Supabase schema. Run in SQL editor. RLS on every table.
+-- G5POT LIVE — Supabase schema (idempotent). Safe to re-run in SQL editor or CI.
 create extension if not exists pgcrypto;
 
 create table if not exists public.profiles (
@@ -96,22 +96,63 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin');
 $$;
 
--- Public reads
+-- Automatically provision a 'fan' profile row when a new auth user signs up.
+-- Admin role must always be promoted intentionally in SQL / owner console.
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, role)
+  values (new.id, 'fan')
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- Public reads (idempotent)
+drop policy if exists "episodes public read" on public.episodes;
 create policy "episodes public read" on public.episodes for select using (true);
+
+drop policy if exists "events public read" on public.events;
 create policy "events public read" on public.events for select using (true);
+
+drop policy if exists "products public read" on public.products;
 create policy "products public read" on public.products for select using (active);
+
+drop policy if exists "chat public read" on public.chat_messages;
 create policy "chat public read" on public.chat_messages for select using (true);
 
 -- Writes go through server routes (service role) with validation + rate limits.
 -- No anon insert policies: rsvps/messages/chat inserts are server-only.
 
--- Owner/admin
+-- Owner/admin (idempotent)
+drop policy if exists "profiles self read" on public.profiles;
 create policy "profiles self read" on public.profiles for select using (id = auth.uid() or public.is_admin());
+
+drop policy if exists "orders owner read" on public.orders;
 create policy "orders owner read" on public.orders for select using (user_id = auth.uid() or public.is_admin());
+
+drop policy if exists "entitlements owner read" on public.entitlements;
 create policy "entitlements owner read" on public.entitlements for select using (user_id = auth.uid() or public.is_admin());
+
+drop policy if exists "rsvps admin read" on public.rsvps;
 create policy "rsvps admin read" on public.rsvps for select using (public.is_admin());
+
+drop policy if exists "messages admin read" on public.messages;
 create policy "messages admin read" on public.messages for select using (public.is_admin());
+
+drop policy if exists "audit admin read" on public.audit_logs;
 create policy "audit admin read" on public.audit_logs for select using (public.is_admin());
+
+drop policy if exists "episodes admin write" on public.episodes;
 create policy "episodes admin write" on public.episodes for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "events admin write" on public.events;
 create policy "events admin write" on public.events for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "products admin write" on public.products;
 create policy "products admin write" on public.products for all using (public.is_admin()) with check (public.is_admin());

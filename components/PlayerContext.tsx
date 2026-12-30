@@ -19,6 +19,7 @@ interface PlayerState {
   playInline: (ep: Episode) => void;
   stopInline: () => void;
   togglePlay: () => void;
+  setIsPlaying: (v: boolean) => void;
   toggleExpanded: () => void;
   setExpanded: (v: boolean) => void;
   setVolume: (v: number) => void;
@@ -37,6 +38,7 @@ const Ctx = createContext<PlayerState>({
   playInline: () => {},
   stopInline: () => {},
   togglePlay: () => {},
+  setIsPlaying: () => {},
   toggleExpanded: () => {},
   setExpanded: () => {},
   setVolume: () => {},
@@ -110,6 +112,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         playInline,
         stopInline,
         togglePlay,
+        setIsPlaying,
         toggleExpanded,
         setExpanded: setIsExpanded,
         setVolume,

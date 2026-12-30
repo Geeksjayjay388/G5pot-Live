@@ -12,6 +12,7 @@ import { PlayerProvider } from "@/components/PlayerContext";
 import { PageTransition } from "@/components/MotionPrimitives";
 import StudioBackdrop from "@/components/StudioBackdrop";
 import BroadcastLoader from "@/components/BroadcastLoader";
+import BrandLogo from "@/components/BrandLogo";
 
 const oswald = Oswald({
   subsets: ["latin"],
@@ -38,6 +39,10 @@ export const metadata: Metadata = {
   title: "G5POT LIVE — The Broadcast",
   description: "Unfiltered conversations. Real culture. Unscripted energy. Shows, events, exclusive content, merch, and live radio.",
   openGraph: { title: "G5POT LIVE — The Broadcast", type: "website" },
+  icons: {
+    icon: "/assets/aistudio/gspot_Final_d6f6d91e.png",
+    apple: "/assets/aistudio/gspot_Final_d6f6d91e.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -64,9 +69,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <PageTransition>{children}</PageTransition>
             </main>
             <footer className="site-footer">
-              <div>
-                <p style={{ color: "var(--off)", fontWeight: 600 }}>G5POT LIVE</p>
-                <p style={{ marginTop: "0.2rem" }}>[PLACEHOLDER footer details — configure in Admin]</p>
+              <div className="footer-brand">
+                <Link href="/" aria-label="G5POT LIVE Home">
+                  <BrandLogo className="brand-logo-footer" />
+                </Link>
+                <p style={{ marginTop: "0.45rem" }}>[PLACEHOLDER footer details — configure in Admin]</p>
               </div>
               <div className="footer-links">
                 <Link href="/episodes">Episodes</Link>
