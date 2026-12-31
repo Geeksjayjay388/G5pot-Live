@@ -156,3 +156,9 @@ create policy "events admin write" on public.events for all using (public.is_adm
 
 drop policy if exists "products admin write" on public.products;
 create policy "products admin write" on public.products for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "rsvps admin delete" on public.rsvps;
+create policy "rsvps admin delete" on public.rsvps for delete using (public.is_admin());
+
+drop policy if exists "messages admin delete" on public.messages;
+create policy "messages admin delete" on public.messages for delete using (public.is_admin());

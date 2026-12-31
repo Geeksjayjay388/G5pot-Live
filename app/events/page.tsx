@@ -1,14 +1,48 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Calendar, MapPin, Ticket, CheckCircle2, AlertCircle } from "lucide-react";
 import { PLACEHOLDER_EVENTS } from "@/lib/placeholders";
+import { getSupabaseBrowser } from "@/lib/supabase";
+import type { G5Event } from "@/lib/types";
 import { Reveal } from "@/components/MotionPrimitives";
 
 export default function EventsPage() {
+  const [events, setEvents] = useState<G5Event[]>(PLACEHOLDER_EVENTS);
+  const [isLiveDb, setIsLiveDb] = useState(false);
   const [statusByEvent, setStatusByEvent] = useState<
     Record<string, { ok: boolean; text: string } | undefined>
   >({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    let active = true;
+    supabase
+      .from("events")
+      .select("id, title, starts_at, venue, status")
+      .order("starts_at", { ascending: true, nullsFirst: false })
+      .then(({ data, error }) => {
+        if (!active || error || !data || data.length === 0) return;
+        const mapped: G5Event[] = data.map((row) => ({
+          id: String(row.id),
+          title: row.title,
+          date: row.starts_at
+            ? new Date(row.starts_at).toLocaleString("en-KE", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })
+            : "Date TBA",
+          venue: row.venue || "Venue TBA",
+          status: row.status === "past" ? "past" : "upcoming",
+        }));
+        setEvents(mapped);
+        setIsLiveDb(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function rsvp(e: React.FormEvent<HTMLFormElement>, eventId: string) {
     e.preventDefault();
@@ -59,12 +93,14 @@ export default function EventsPage() {
         <p className="eyebrow">03 · Tickets &amp; Live Sessions</p>
         <h1>Events</h1>
         <p className="page-lead">
-          Physical admission passes and live audience recordings. Event details below are marked placeholders until configured in Admin.
+          {isLiveDb
+            ? "Upcoming passes and past live audience recordings synced directly from Admin."
+            : "Physical admission passes and live audience recordings. Event details below are marked placeholders until configured in Admin."}
         </p>
       </header>
 
       <div style={{ display: "grid", gap: "1.75rem" }}>
-        {PLACEHOLDER_EVENTS.map((ev, i) => {
+        {events.map((ev, i) => {
           const notice = statusByEvent[ev.id];
           const isUpcoming = ev.status === "upcoming";
           return (

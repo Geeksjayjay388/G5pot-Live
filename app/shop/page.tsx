@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ShoppingBag,
   Plus,
@@ -11,7 +11,8 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { PLACEHOLDER_PRODUCTS } from "@/lib/placeholders";
-import type { CartItem } from "@/lib/types";
+import { getSupabaseBrowser } from "@/lib/supabase";
+import type { CartItem, Product } from "@/lib/types";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
 import BrandLogo from "@/components/BrandLogo";
 
@@ -32,6 +33,8 @@ function generateReceiptNo() {
 }
 
 export default function ShopPage() {
+  const [products, setProducts] = useState<Product[]>(PLACEHOLDER_PRODUCTS);
+  const [isLiveDb, setIsLiveDb] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [sizes, setSizes] = useState<Record<string, string>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -43,8 +46,33 @@ export default function ShopPage() {
   const [checkoutError, setCheckoutError] = useState("");
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
 
+  useEffect(() => {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    let active = true;
+    supabase
+      .from("products")
+      .select("id, name, price_kes, sizes, active")
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .then(({ data, error }) => {
+        if (!active || error || !data || data.length === 0) return;
+        const mapped: Product[] = data.map((row) => ({
+          id: String(row.id),
+          name: row.name,
+          priceKes: Number(row.price_kes) || 0,
+          sizes: Array.isArray(row.sizes) && row.sizes.length > 0 ? row.sizes : ["One Size"],
+        }));
+        setProducts(mapped);
+        setIsLiveDb(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function add(productId: string) {
-    const p = PLACEHOLDER_PRODUCTS.find((x) => x.id === productId);
+    const p = products.find((x) => x.id === productId);
     if (!p) return;
     const size = sizes[productId] ?? p.sizes[0];
     setCart((c) => {
@@ -111,13 +139,15 @@ export default function ShopPage() {
         <p className="eyebrow">06 · G5POT Editions</p>
         <h1>Shop</h1>
         <p className="page-lead">
-          No account or login required. Select your pieces, enter your phone number for guest checkout, and generate an itemized order receipt. Prices below are placeholders pending Phase 2 payment launch.
+          {isLiveDb
+            ? "No account or login required. Live catalog synced from Admin—select pieces, enter your phone number for guest checkout, and generate an itemized order receipt."
+            : "No account or login required. Select your pieces, enter your phone number for guest checkout, and generate an itemized order receipt. Prices below are placeholders pending Phase 2 payment launch."}
         </p>
       </header>
 
       <div className="no-print">
         <StaggerGroup className="grid-3">
-          {PLACEHOLDER_PRODUCTS.map((p) => {
+          {products.map((p) => {
             const selectedSize = sizes[p.id] ?? p.sizes[0];
             const justAdded = addedId === p.id;
             return (
