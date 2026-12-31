@@ -26,10 +26,10 @@ const QUALITY_OPTIONS = [
 const QUALITY_STORAGE_KEY = "g5pot-video-quality";
 
 /**
- * Single continuous floating glass broadcast player.
- * The exact same visible YouTube iframe renders in both the compact bottom dock
- * (88x50 preview — never 1x1 hidden) and the expanded 16:9 cinema modal so
- * browsers never throttle autoplay and playback never reloads when expanding.
+ * Compact Bottom-Right Floating Broadcast Player.
+ * Renders as a small corner play widget tucked on the bottom-right side of the
+ * screen (not a wide bottom bar), and expands into a 16:9 cinema modal without
+ * interrupting playback.
  */
 export default function PlayerDock() {
   const {
@@ -38,7 +38,6 @@ export default function PlayerDock() {
     isExpanded,
     volume,
     muted,
-    togglePlay,
     setIsPlaying,
     toggleExpanded,
     setExpanded,
@@ -68,7 +67,6 @@ export default function PlayerDock() {
     }
   }, []);
 
-  // Reset ready flag and capture initial quality only when episode changes
   useEffect(() => {
     setIframeReady(false);
     setInitialQuality(quality);
@@ -197,7 +195,7 @@ export default function PlayerDock() {
         )}
       </AnimatePresence>
 
-      {/* Single unified dock container that morphs into the cinema modal when expanded */}
+      {/* Bottom-Right Floating Corner Play Pod (expands smoothly to cinema modal) */}
       <AnimatePresence>
         {current && (
           <div
@@ -207,11 +205,11 @@ export default function PlayerDock() {
             <motion.div
               className={`player-dock glass-strong ${isExpanded ? "player-dock-expanded" : ""}`}
               role={isExpanded ? "dialog" : "region"}
-              aria-label={isExpanded ? `Now playing: ${current.title}` : "Broadcast player"}
-              initial={{ y: 36, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 36, opacity: 0 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              aria-label={isExpanded ? `Now playing: ${current.title}` : "Mini broadcast player"}
+              initial={{ y: 24, scale: 0.94, opacity: 0 }}
+              animate={{ y: 0, scale: 1, opacity: 1 }}
+              exit={{ y: 24, scale: 0.94, opacity: 0 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             >
               {isExpanded && (
                 <div className="player-exp-header">
@@ -224,7 +222,7 @@ export default function PlayerDock() {
                       type="button"
                       className="player-icon-btn"
                       onClick={() => setExpanded(false)}
-                      aria-label="Minimize player"
+                      aria-label="Minimize to corner player"
                     >
                       <Minimize2 size={16} />
                     </button>
@@ -240,7 +238,7 @@ export default function PlayerDock() {
                 </div>
               )}
 
-              {/* Always-visible YouTube iframe stage (miniature in dock, 16:9 when expanded) */}
+              {/* Visible miniature YouTube preview in corner pod (morphs cleanly to 16:9 when expanded) */}
               <div className={`player-media-slot ${isExpanded ? "is-expanded" : ""}`}>
                 {embedUrl ? (
                   <iframe
@@ -255,10 +253,10 @@ export default function PlayerDock() {
                   />
                 ) : (
                   <div className="tape-thumb-empty" style={{ padding: isExpanded ? "1.5rem" : "0.25rem" }}>
-                    <Radio size={isExpanded ? 26 : 16} opacity={0.5} />
+                    <Radio size={isExpanded ? 26 : 14} opacity={0.5} />
                     {isExpanded && (
                       <>
-                        <span>Placeholder episode — YouTube stream pending</span>
+                        <span>Stream pending</span>
                         <a
                           href={current.url}
                           target="_blank"
@@ -274,7 +272,7 @@ export default function PlayerDock() {
                 )}
               </div>
 
-              {/* Compact / Modal Controls Bar */}
+              {/* Compact Bottom-Right Controls OR Expanded Modal Bar */}
               <div className="player-bar-row">
                 <div className="player-info">
                   <p className="player-title">{current.title}</p>
@@ -289,7 +287,7 @@ export default function PlayerDock() {
                     </div>
                     <span>
                       {current.placeholder
-                        ? "Preview Pending"
+                        ? "Pending"
                         : isPlaying
                           ? "Playing"
                           : "Paused"}
@@ -309,7 +307,7 @@ export default function PlayerDock() {
                     </button>
                   )}
 
-                  {!current.placeholder && (
+                  {!current.placeholder && isExpanded && (
                     <div className="player-volume-wrap">
                       <button
                         type="button"
@@ -348,15 +346,17 @@ export default function PlayerDock() {
                     </label>
                   )}
 
-                  <a
-                    href={current.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="player-icon-btn"
-                    aria-label="Open on YouTube"
-                  >
-                    <ExternalLink size={15} />
-                  </a>
+                  {isExpanded && (
+                    <a
+                      href={current.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="player-icon-btn"
+                      aria-label="Open on YouTube"
+                    >
+                      <ExternalLink size={15} />
+                    </a>
+                  )}
 
                   {!isExpanded && (
                     <>
@@ -365,16 +365,18 @@ export default function PlayerDock() {
                         className="player-icon-btn"
                         onClick={toggleExpanded}
                         aria-label="Expand player"
+                        title="Expand video"
                       >
-                        <Maximize2 size={15} />
+                        <Maximize2 size={14} />
                       </button>
                       <button
                         type="button"
                         className="player-icon-btn"
                         onClick={close}
                         aria-label="Close player"
+                        title="Close player"
                       >
-                        <X size={16} />
+                        <X size={15} />
                       </button>
                     </>
                   )}

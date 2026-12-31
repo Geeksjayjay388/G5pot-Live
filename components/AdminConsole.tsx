@@ -29,11 +29,13 @@ import {
   ExternalLink,
   Search,
   X,
+  Camera,
 } from "lucide-react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import { resolveAdminIdentity } from "@/lib/admin-identity";
 import type { Episode } from "@/lib/types";
+import AdminImagePicker from "./AdminImagePicker";
 
 type AuthMode = "signin" | "reset";
 type AdminTab =
@@ -41,6 +43,7 @@ type AdminTab =
   | "episodes"
   | "events"
   | "products"
+  | "pictures"
   | "rsvps"
   | "messages"
   | "security";
@@ -70,15 +73,27 @@ interface DbEvent {
   starts_at: string | null;
   venue: string | null;
   status: "upcoming" | "past";
+  image_url?: string | null;
   created_at: string;
 }
 
 interface DbProduct {
   id: string;
   name: string;
+  description?: string | null;
   price_kes: number;
   sizes: string[];
   active: boolean;
+  image_url?: string | null;
+  created_at: string;
+}
+
+interface DbGalleryPhoto {
+  id: string;
+  title: string;
+  caption: string;
+  category: "Studio" | "Live Session" | "Merch" | "Behind the Scenes";
+  image_url: string;
   created_at: string;
 }
 
@@ -154,6 +169,8 @@ export default function AdminConsole() {
   const [episodes, setEpisodes] = useState<DbEpisode[]>([]);
   const [events, setEvents] = useState<DbEvent[]>([]);
   const [products, setProducts] = useState<DbProduct[]>([]);
+  const [galleryPhotos, setGalleryPhotos] = useState<DbGalleryPhoto[]>([]);
+  const [galleryMissingTable, setGalleryMissingTable] = useState(false);
   const [rsvps, setRsvps] = useState<RsvpRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
 
@@ -174,15 +191,26 @@ export default function AdminConsole() {
   const [evStartsAt, setEvStartsAt] = useState("");
   const [evVenue, setEvVenue] = useState("");
   const [evStatus, setEvStatus] = useState<"upcoming" | "past">("upcoming");
+  const [evImageUrl, setEvImageUrl] = useState("");
   const [showEvForm, setShowEvForm] = useState(false);
 
   // Product form
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [prName, setPrName] = useState("");
+  const [prDescription, setPrDescription] = useState("");
   const [prPrice, setPrPrice] = useState("");
   const [prSizes, setPrSizes] = useState("S, M, L, XL");
   const [prActive, setPrActive] = useState(true);
+  const [prImageUrl, setPrImageUrl] = useState("");
   const [showPrForm, setShowPrForm] = useState(false);
+
+  // Picture / Gallery form
+  const [showPicForm, setShowPicForm] = useState(false);
+  const [picTitle, setPicTitle] = useState("");
+  const [picCaption, setPicCaption] = useState("");
+  const [picCategory, setPicCategory] = useState<DbGalleryPhoto["category"]>("Studio");
+  const [picImageUrl, setPicImageUrl] = useState("");
+  const [copiedPhotoId, setCopiedPhotoId] = useState<string | null>(null);
 
   // MFA Enrollment state
   const [factors, setFactors] = useState<MfaFactor[]>([]);
@@ -248,18 +276,47 @@ export default function AdminConsole() {
     if (!supabase || !session?.user) return;
     setLoadingData(true);
     try {
-      const [epRes, evRes, prRes, rsRes, msRes, ytRes] = await Promise.all([
+      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes] = await Promise.all([
         supabase.from("episodes").select("*").order("published_at", { ascending: false, nullsFirst: false }),
         supabase.from("events").select("*").order("starts_at", { ascending: false, nullsFirst: false }),
         supabase.from("products").select("*").order("created_at", { ascending: false }),
+        supabase.from("gallery_photos").select("*").order("created_at", { ascending: false }),
         supabase.from("rsvps").select("*").order("created_at", { ascending: false }).limit(200),
         supabase.from("messages").select("*").order("created_at", { ascending: false }).limit(200),
         fetch("/api/episodes?raw=1").then((r) => (r.ok ? r.json() : { episodes: [] })).catch(() => ({ episodes: [] })),
+        fetch("/api/catalog-meta", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { products: {}, events: {} }))
+          .catch(() => ({ products: {}, events: {} })),
       ]);
 
+      const metaProducts = (metaRes?.products ?? {}) as Record<string, { imageUrl?: string | null; description?: string }>;
+      const metaEvents = (metaRes?.events ?? {}) as Record<string, { imageUrl?: string | null }>;
+
       setEpisodes(epRes.error ? [] : ((epRes.data as DbEpisode[]) ?? []));
-      setEvents(evRes.error ? [] : ((evRes.data as DbEvent[]) ?? []));
-      setProducts(prRes.error ? [] : ((prRes.data as DbProduct[]) ?? []));
+      setEvents(
+        evRes.error
+          ? []
+          : ((evRes.data as DbEvent[]) ?? []).map((ev) => ({
+              ...ev,
+              image_url: ev.image_url || metaEvents[ev.id]?.imageUrl || null,
+            })),
+      );
+      setProducts(
+        prRes.error
+          ? []
+          : ((prRes.data as DbProduct[]) ?? []).map((p) => ({
+              ...p,
+              image_url: p.image_url || metaProducts[p.id]?.imageUrl || null,
+              description: p.description || metaProducts[p.id]?.description || "",
+            })),
+      );
+      if (galRes.error) {
+        setGalleryPhotos([]);
+        setGalleryMissingTable(galRes.error.message.includes("gallery_photos") || galRes.error.code === "42P01");
+      } else {
+        setGalleryPhotos((galRes.data as DbGalleryPhoto[]) ?? []);
+        setGalleryMissingTable(false);
+      }
       setRsvps(rsRes.error ? [] : ((rsRes.data as RsvpRow[]) ?? []));
       setMessages(msRes.error ? [] : ((msRes.data as MessageRow[]) ?? []));
       setYtEpisodes(Array.isArray(ytRes?.episodes) ? ytRes.episodes.filter((e: Episode) => !e.placeholder) : []);
@@ -563,6 +620,7 @@ export default function AdminConsole() {
     setEvStartsAt("");
     setEvVenue("");
     setEvStatus("upcoming");
+    setEvImageUrl("");
     setShowEvForm(false);
   }
 
@@ -572,6 +630,7 @@ export default function AdminConsole() {
     setEvStartsAt(toDatetimeLocal(ev.starts_at));
     setEvVenue(ev.venue ?? "");
     setEvStatus(ev.status);
+    setEvImageUrl(ev.image_url ?? "");
     setShowEvForm(true);
     setTab("events");
   }
@@ -581,20 +640,48 @@ export default function AdminConsole() {
     if (!supabase) return;
     setSaving(true);
     try {
-      const payload = {
+      const basePayload = {
         title: evTitle.trim(),
         starts_at: evStartsAt ? new Date(evStartsAt).toISOString() : null,
         venue: evVenue.trim() || null,
         status: evStatus,
       };
-      const { error } = editingEventId
-        ? await supabase.from("events").update(payload).eq("id", editingEventId)
-        : await supabase.from("events").insert(payload);
+      const imageVal = evImageUrl.trim() || null;
+      const fullPayload = {
+        ...basePayload,
+        image_url: imageVal,
+      };
+      const saveEventRow = (payload: Record<string, unknown>) =>
+        editingEventId
+          ? supabase.from("events").update(payload).eq("id", editingEventId).select("id").single()
+          : supabase.from("events").insert(payload).select("id").single();
 
-      if (error) {
-        flash(false, error.message);
+      let saveRes = await saveEventRow(fullPayload);
+      if (saveRes.error && saveRes.error.message.includes("image_url")) {
+        saveRes = await saveEventRow(basePayload);
+      }
+
+      if (saveRes.error) {
+        flash(false, saveRes.error.message);
         return;
       }
+
+      const savedEventId = saveRes.data?.id ? String(saveRes.data.id) : editingEventId;
+      if (savedEventId && session?.access_token) {
+        await fetch("/api/catalog-meta", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            kind: "event",
+            id: savedEventId,
+            imageUrl: imageVal,
+          }),
+        }).catch(() => null);
+      }
+
       flash(true, editingEventId ? "Event updated." : "Event created.");
       resetEventForm();
       await loadWorkspaceData();
@@ -623,6 +710,16 @@ export default function AdminConsole() {
         flash(false, error.message);
         return;
       }
+      if (session?.access_token) {
+        await fetch("/api/catalog-meta", {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ kind: "event", id }),
+        }).catch(() => null);
+      }
       setConfirmDeleteId(null);
       flash(true, "Event deleted.");
       await loadWorkspaceData();
@@ -635,18 +732,22 @@ export default function AdminConsole() {
   function resetProductForm() {
     setEditingProductId(null);
     setPrName("");
+    setPrDescription("");
     setPrPrice("");
     setPrSizes("S, M, L, XL");
     setPrActive(true);
+    setPrImageUrl("");
     setShowPrForm(false);
   }
 
   function startEditProduct(p: DbProduct) {
     setEditingProductId(p.id);
     setPrName(p.name);
+    setPrDescription(p.description ?? "");
     setPrPrice(String(p.price_kes));
     setPrSizes(p.sizes.join(", "));
     setPrActive(p.active);
+    setPrImageUrl(p.image_url ?? "");
     setShowPrForm(true);
     setTab("products");
   }
@@ -665,22 +766,120 @@ export default function AdminConsole() {
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
-      const payload = {
+      const basePayload = {
         name: prName.trim(),
         price_kes: Math.round(priceNum),
         sizes: sizesArr,
         active: prActive,
       };
-      const { error } = editingProductId
-        ? await supabase.from("products").update(payload).eq("id", editingProductId)
-        : await supabase.from("products").insert(payload);
+      const imageVal = prImageUrl.trim() || null;
+      const descVal = prDescription.trim();
+      const fullPayload = {
+        ...basePayload,
+        image_url: imageVal,
+        description: descVal,
+      };
 
+      const savePayload = (payload: Record<string, unknown>) =>
+        editingProductId
+          ? supabase.from("products").update(payload).eq("id", editingProductId).select("id").single()
+          : supabase.from("products").insert(payload).select("id").single();
+
+      let saveRes = await savePayload(fullPayload);
+
+      if (saveRes.error && (saveRes.error.message.includes("image_url") || saveRes.error.message.includes("description"))) {
+        const partialPayload: Record<string, unknown> = { ...basePayload };
+        if (!saveRes.error.message.includes("image_url")) partialPayload.image_url = imageVal;
+        if (!saveRes.error.message.includes("description")) partialPayload.description = descVal;
+
+        saveRes = await savePayload(partialPayload);
+
+        if (saveRes.error && (saveRes.error.message.includes("image_url") || saveRes.error.message.includes("description"))) {
+          saveRes = await savePayload(basePayload);
+        }
+      }
+
+      if (saveRes.error) {
+        flash(false, saveRes.error.message);
+        return;
+      }
+
+      const savedProductId = saveRes.data?.id ? String(saveRes.data.id) : editingProductId;
+      if (savedProductId && session?.access_token) {
+        await fetch("/api/catalog-meta", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            kind: "product",
+            id: savedProductId,
+            imageUrl: imageVal,
+            description: descVal,
+          }),
+        }).catch(() => null);
+      }
+
+      flash(true, editingProductId ? "Product updated." : "Product created.");
+      resetProductForm();
+      await loadWorkspaceData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ===================== PICTURES / GALLERY CRUD =====================
+  function resetPictureForm() {
+    setPicTitle("");
+    setPicCaption("");
+    setPicCategory("Studio");
+    setPicImageUrl("");
+    setShowPicForm(false);
+  }
+
+  async function handleSaveGalleryPhoto(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase) return;
+    if (!picImageUrl.trim()) {
+      flash(false, "Upload a picture or paste an image URL first.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("gallery_photos").insert({
+        title: picTitle.trim() || "Studio Frame",
+        caption: picCaption.trim(),
+        category: picCategory,
+        image_url: picImageUrl.trim(),
+      });
+      if (error) {
+        if (error.message.includes("gallery_photos")) {
+          flash(false, "Run the latest supabase/schema.sql in Supabase SQL Editor to enable the Studio Pictures gallery.");
+        } else {
+          flash(false, error.message);
+        }
+        return;
+      }
+      flash(true, "Picture posted to the Studio Gallery.");
+      resetPictureForm();
+      await loadWorkspaceData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteGalleryPhoto(id: string) {
+    if (!supabase) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("gallery_photos").delete().eq("id", id);
       if (error) {
         flash(false, error.message);
         return;
       }
-      flash(true, editingProductId ? "Product updated." : "Product created.");
-      resetProductForm();
+      setConfirmDeleteId(null);
+      flash(true, "Picture removed.");
       await loadWorkspaceData();
     } finally {
       setSaving(false);
@@ -705,6 +904,16 @@ export default function AdminConsole() {
       if (error) {
         flash(false, error.message);
         return;
+      }
+      if (session?.access_token) {
+        await fetch("/api/catalog-meta", {
+          method: "DELETE",
+          headers: {
+            "content-type": "application/json",
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ kind: "product", id }),
+        }).catch(() => null);
       }
       setConfirmDeleteId(null);
       flash(true, "Product deleted.");
@@ -1036,10 +1245,17 @@ export default function AdminConsole() {
     { id: "episodes", label: "Episodes", Icon: Tv, badge: liveEpisodes.length },
     { id: "events", label: "Events", Icon: Ticket, badge: events.length },
     { id: "products", label: "Shop", Icon: ShoppingBag, badge: products.length },
+    { id: "pictures", label: "Pictures", Icon: Camera, badge: galleryPhotos.length },
     { id: "rsvps", label: "RSVPs", Icon: Ticket, badge: rsvps.length },
     { id: "messages", label: "Inbox", Icon: MessageSquare, badge: messages.length },
     { id: "security", label: "Security", Icon: ShieldCheck },
   ];
+
+  const galleryQuickList = galleryPhotos.map((g) => ({
+    id: g.id,
+    title: g.title || g.category,
+    imageUrl: g.image_url,
+  }));
 
   return (
     <div className="admin-shell">
@@ -1157,6 +1373,7 @@ export default function AdminConsole() {
                   { label: "Hidden", value: hiddenEpisodes.length, target: "episodes" as AdminTab, Icon: Tv },
                   { label: "Events", value: events.length, target: "events" as AdminTab, Icon: Ticket },
                   { label: "Shop Items", value: products.length, target: "products" as AdminTab, Icon: ShoppingBag },
+                  { label: "Pictures", value: galleryPhotos.length, target: "pictures" as AdminTab, Icon: Camera },
                   { label: "RSVPs", value: rsvps.length, target: "rsvps" as AdminTab, Icon: Ticket },
                   { label: "Inbox", value: messages.length, target: "messages" as AdminTab, Icon: MessageSquare },
                 ].map(({ label, value, target, Icon }) => (
@@ -1209,6 +1426,17 @@ export default function AdminConsole() {
                   }}
                 >
                   <Plus size={14} /> Add Product
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  onClick={() => {
+                    resetPictureForm();
+                    setShowPicForm(true);
+                    setTab("pictures");
+                  }}
+                >
+                  <Camera size={14} /> Post Picture
                 </button>
               </div>
 
@@ -1518,6 +1746,15 @@ export default function AdminConsole() {
                       </select>
                     </div>
                   </div>
+                  <AdminImagePicker
+                    label="Event Cover Picture (optional)"
+                    value={evImageUrl}
+                    onChange={setEvImageUrl}
+                    supabase={supabase!}
+                    accessToken={session?.access_token}
+                    folder="events"
+                    galleryUrls={galleryQuickList}
+                  />
                   <div className="admin-form-actions">
                     <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
                       {saving && <Loader2 size={13} className="spin-icon" />}
@@ -1535,6 +1772,12 @@ export default function AdminConsole() {
                   <div className="admin-media-list">
                     {events.map((ev) => (
                       <div key={ev.id} className="admin-media-row">
+                        <img
+                          src={ev.image_url || "/images/studio-atmosphere.jpg"}
+                          alt=""
+                          className="admin-row-thumb"
+                          referrerPolicy="no-referrer"
+                        />
                         <div className="admin-row-main">
                           <p className="admin-row-title">{ev.title}</p>
                           <p className="mono admin-row-sub">
@@ -1622,6 +1865,26 @@ export default function AdminConsole() {
                       </select>
                     </div>
                   </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label htmlFor="pr-desc">Product Description</label>
+                    <textarea
+                      id="pr-desc"
+                      rows={3}
+                      maxLength={800}
+                      value={prDescription}
+                      onChange={(e) => setPrDescription(e.target.value)}
+                      placeholder="Fabric weight, fit details, print finish, care notes, or edition story..."
+                    />
+                  </div>
+                  <AdminImagePicker
+                    label="Product Photo"
+                    value={prImageUrl}
+                    onChange={setPrImageUrl}
+                    supabase={supabase!}
+                    accessToken={session?.access_token}
+                    folder="products"
+                    galleryUrls={galleryQuickList}
+                  />
                   <div className="admin-form-actions">
                     <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
                       {saving && <Loader2 size={13} className="spin-icon" />}
@@ -1639,11 +1902,24 @@ export default function AdminConsole() {
                   <div className="admin-media-list">
                     {products.map((p) => (
                       <div key={p.id} className="admin-media-row">
+                        {p.image_url && (
+                          <img
+                            src={p.image_url}
+                            alt=""
+                            className="admin-row-thumb"
+                            referrerPolicy="no-referrer"
+                          />
+                        )}
                         <div className="admin-row-main">
                           <p className="admin-row-title">{p.name}</p>
                           <p className="mono admin-row-sub">
                             KES {p.price_kes.toLocaleString()} · Sizes: {p.sizes.join(", ") || "One Size"}
                           </p>
+                          {p.description && (
+                            <p className="admin-muted" style={{ fontSize: "0.78rem", marginTop: "0.2rem" }}>
+                              {p.description.length > 90 ? `${p.description.slice(0, 90)}…` : p.description}
+                            </p>
+                          )}
                         </div>
                         <div className="admin-row-actions">
                           {role === "admin" && (
@@ -1671,6 +1947,163 @@ export default function AdminConsole() {
                           )}
                         </div>
                       </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* ===================== PICTURES / GALLERY ===================== */}
+          {tab === "pictures" && (
+            <div className="admin-section-stack">
+              <div className="admin-panel-head">
+                <div>
+                  <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Pictures &amp; Studio Gallery</h2>
+                  <p className="admin-muted">
+                    Upload photos to showcase on About &amp; Studio Gallery, or copy links to attach to Merch and Events.
+                  </p>
+                </div>
+                {role === "admin" && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      resetPictureForm();
+                      setShowPicForm((v) => !v);
+                    }}
+                  >
+                    <Camera size={14} /> {showPicForm ? "Close Uploader" : "Post Picture"}
+                  </button>
+                )}
+              </div>
+
+              {galleryMissingTable && (
+                <div className="notice notice-error">
+                  Run the latest <strong>supabase/schema.sql</strong> in your Supabase SQL Editor once to enable the Studio Pictures gallery and image storage bucket.
+                </div>
+              )}
+
+              {showPicForm && role === "admin" && (
+                <form onSubmit={handleSaveGalleryPhoto} className="glass admin-form-card">
+                  <h3 style={{ color: "var(--white)", fontSize: "1.3rem" }}>Post New Picture</h3>
+                  <AdminImagePicker
+                    label="Select or Drop Photo"
+                    value={picImageUrl}
+                    onChange={setPicImageUrl}
+                    supabase={supabase!}
+                    accessToken={session?.access_token}
+                    folder="gallery"
+                  />
+                  <div className="admin-form-grid">
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="pic-title">Title</label>
+                      <input
+                        id="pic-title"
+                        required
+                        maxLength={140}
+                        value={picTitle}
+                        onChange={(e) => setPicTitle(e.target.value)}
+                        placeholder="Studio Night / Merch Drop"
+                      />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="pic-category">Category</label>
+                      <select
+                        id="pic-category"
+                        value={picCategory}
+                        onChange={(e) => setPicCategory(e.target.value as DbGalleryPhoto["category"])}
+                      >
+                        <option value="Studio">Studio</option>
+                        <option value="Live Session">Live Session</option>
+                        <option value="Merch">Merch</option>
+                        <option value="Behind the Scenes">Behind the Scenes</option>
+                      </select>
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="pic-caption">Caption (optional)</label>
+                      <input
+                        id="pic-caption"
+                        maxLength={500}
+                        value={picCaption}
+                        onChange={(e) => setPicCaption(e.target.value)}
+                        placeholder="Short note shown under the picture"
+                      />
+                    </div>
+                  </div>
+                  <div className="admin-form-actions">
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !picImageUrl.trim()}>
+                      {saving && <Loader2 size={13} className="spin-icon" />}
+                      Publish Picture
+                    </button>
+                    <button type="button" className="btn btn-glass btn-sm" onClick={resetPictureForm}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <section className="glass admin-panel">
+                {galleryPhotos.length === 0 ? (
+                  <p className="admin-empty">
+                    No studio pictures posted yet. Click Post Picture above to upload your first photo.
+                  </p>
+                ) : (
+                  <div className="admin-gallery-grid">
+                    {galleryPhotos.map((photo) => (
+                      <article key={photo.id} className="admin-gallery-card">
+                        <div className="admin-gallery-media">
+                          <img
+                            src={photo.image_url}
+                            alt={photo.title || "Studio picture"}
+                            referrerPolicy="no-referrer"
+                          />
+                        </div>
+                        <div className="admin-gallery-body">
+                          <span className="eyebrow">{photo.category}</span>
+                          <h4>{photo.title || "Untitled Frame"}</h4>
+                          {photo.caption && (
+                            <p style={{ color: "var(--grey)", fontSize: "0.82rem", lineHeight: 1.45 }}>
+                              {photo.caption}
+                            </p>
+                          )}
+                          <div className="admin-gallery-actions">
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(photo.image_url);
+                                setCopiedPhotoId(photo.id);
+                                setTimeout(() => setCopiedPhotoId(null), 1600);
+                              }}
+                            >
+                              {copiedPhotoId === photo.id ? <Check size={12} /> : <Copy size={12} />}
+                              {copiedPhotoId === photo.id ? "Copied" : "Copy Link"}
+                            </button>
+                            {role === "admin" && (
+                              confirmDeleteId === photo.id ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => handleDeleteGalleryPhoto(photo.id)}
+                                  disabled={saving}
+                                >
+                                  Confirm
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-glass btn-sm"
+                                  onClick={() => setConfirmDeleteId(photo.id)}
+                                  aria-label={`Delete ${photo.title}`}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      </article>
                     ))}
                   </div>
                 )}

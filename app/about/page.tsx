@@ -1,13 +1,44 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Send, CheckCircle2, AlertCircle, ExternalLink, Radio, Calendar, ArrowRight } from "lucide-react";
+import { Send, CheckCircle2, AlertCircle, ExternalLink, Radio, Calendar, ArrowRight, X } from "lucide-react";
 import { SCHEDULE } from "@/lib/placeholders";
+import { getSupabaseBrowser } from "@/lib/supabase";
+import type { GalleryPhoto } from "@/lib/types";
 import { Reveal } from "@/components/MotionPrimitives";
 
 export default function AboutPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [sending, setSending] = useState(false);
+  const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
+  const [activePhoto, setActivePhoto] = useState<GalleryPhoto | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) return;
+    let active = true;
+    supabase
+      .from("gallery_photos")
+      .select("id, title, caption, category, image_url, created_at")
+      .order("created_at", { ascending: false })
+      .limit(24)
+      .then(({ data, error }) => {
+        if (!active || error || !Array.isArray(data)) return;
+        setGallery(
+          data.map((row) => ({
+            id: String(row.id),
+            title: String(row.title ?? ""),
+            caption: String(row.caption ?? ""),
+            category: (row.category as GalleryPhoto["category"]) || "Studio",
+            imageUrl: String(row.image_url ?? ""),
+            createdAt: String(row.created_at ?? ""),
+          })),
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -242,6 +273,87 @@ export default function AboutPage() {
           </form>
         </Reveal>
       </section>
+
+      {/* Studio Gallery (populated from Admin Pictures tab) */}
+      {gallery.length > 0 && (
+        <section className="section">
+          <Reveal>
+            <div className="section-head">
+              <div>
+                <p className="eyebrow">Visual Archive</p>
+                <h2 style={{ marginTop: "0.35rem" }}>Studio Pictures</h2>
+              </div>
+              <span className="eyebrow">{gallery.length} Frames</span>
+            </div>
+          </Reveal>
+
+          <div className="grid-3">
+            {gallery.map((photo, idx) => (
+              <Reveal key={photo.id} delay={idx * 0.04}>
+                <button
+                  type="button"
+                  className="studio-photo-card glass"
+                  onClick={() => setActivePhoto(photo)}
+                  style={{ textAlign: "left", width: "100%", cursor: "pointer" }}
+                >
+                  <div className="studio-photo-media">
+                    <img
+                      src={photo.imageUrl}
+                      alt={photo.title || "G5POT studio photo"}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  </div>
+                  <div className="studio-photo-body">
+                    <span className="eyebrow">{photo.category}</span>
+                    <h3>{photo.title || "Studio Frame"}</h3>
+                    {photo.caption && <p>{photo.caption}</p>}
+                  </div>
+                </button>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Lightbox Preview */}
+      {activePhoto && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activePhoto.title || "Studio picture preview"}
+          onClick={() => setActivePhoto(null)}
+        >
+          <div className="lightbox-card glass-strong" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="player-icon-btn lightbox-close"
+              onClick={() => setActivePhoto(null)}
+              aria-label="Close picture preview"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={activePhoto.imageUrl}
+              alt={activePhoto.title || "Studio picture"}
+              className="lightbox-img"
+              referrerPolicy="no-referrer"
+            />
+            <div className="lightbox-meta">
+              <span className="eyebrow">{activePhoto.category}</span>
+              <h3 style={{ color: "var(--white)", fontSize: "1.45rem", marginTop: "0.2rem" }}>
+                {activePhoto.title || "Studio Frame"}
+              </h3>
+              {activePhoto.caption && (
+                <p style={{ color: "var(--grey)", fontSize: "0.9rem", marginTop: "0.25rem" }}>
+                  {activePhoto.caption}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

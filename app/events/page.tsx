@@ -30,32 +30,66 @@ export default function EventsPage() {
       return;
     }
     let active = true;
-    supabase
-      .from("events")
-      .select("id, title, starts_at, venue, status")
-      .order("starts_at", { ascending: true, nullsFirst: false })
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (!error && Array.isArray(data)) {
-          const mapped: G5Event[] = data.map((row) => ({
-            id: String(row.id),
-            title: row.title,
+    async function loadEvents() {
+      if (!supabase) return;
+      const [res, metaRes] = await Promise.all([
+        supabase
+          .from("events")
+          .select("id, title, starts_at, venue, status, image_url")
+          .order("starts_at", { ascending: true, nullsFirst: false }),
+        fetch("/api/catalog-meta", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { events: {} }))
+          .catch(() => ({ events: {} })),
+      ]);
+
+      const metaEvents = (metaRes?.events ?? {}) as Record<string, { imageUrl?: string | null }>;
+
+      let rows: Record<string, unknown>[] | null = res.data as Record<string, unknown>[] | null;
+      let queryErr = res.error;
+
+      if (queryErr?.message?.includes("image_url")) {
+        const fallback = await supabase
+          .from("events")
+          .select("id, title, starts_at, venue, status")
+          .order("starts_at", { ascending: true, nullsFirst: false });
+        rows = fallback.data as Record<string, unknown>[] | null;
+        queryErr = fallback.error;
+      }
+
+      if (!active) return;
+      if (!queryErr && Array.isArray(rows)) {
+        const mapped: G5Event[] = rows.map((row) => {
+          const id = String(row.id);
+          const dbImg =
+            typeof row.image_url === "string" && row.image_url.trim()
+              ? row.image_url.trim()
+              : undefined;
+          const metaImg =
+            typeof metaEvents[id]?.imageUrl === "string" && metaEvents[id]?.imageUrl?.trim()
+              ? metaEvents[id]?.imageUrl?.trim()
+              : undefined;
+          return {
+            id,
+            title: String(row.title ?? ""),
             date: row.starts_at
-              ? new Date(row.starts_at).toLocaleString("en-KE", {
+              ? new Date(String(row.starts_at)).toLocaleString("en-KE", {
                   dateStyle: "medium",
                   timeStyle: "short",
                 })
               : "Date to be announced",
-            venue: row.venue || "Nairobi",
+            venue: typeof row.venue === "string" && row.venue ? row.venue : "Nairobi",
             status: row.status === "past" ? "past" : "upcoming",
-          }));
-          setEvents(mapped);
-          if (mapped.filter((e) => e.status === "upcoming").length === 0 && mapped.length > 0) {
-            setFilter("all");
-          }
+            imageUrl: dbImg || metaImg,
+          };
+        });
+        setEvents(mapped);
+        if (mapped.filter((e) => e.status === "upcoming").length === 0 && mapped.length > 0) {
+          setFilter("all");
         }
-        setLoading(false);
-      });
+      }
+      setLoading(false);
+    }
+    loadEvents();
     return () => {
       active = false;
     };
@@ -226,7 +260,7 @@ export default function EventsPage() {
                 <article className="pass-ticket">
                   <div className="pass-main">
                     <img
-                      src="/images/studio-atmosphere.jpg"
+                      src={ev.imageUrl || "/images/studio-atmosphere.jpg"}
                       alt=""
                       className="pass-main-bg"
                       referrerPolicy="no-referrer"

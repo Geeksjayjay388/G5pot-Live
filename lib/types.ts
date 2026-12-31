@@ -13,12 +13,14 @@ export interface G5Event {
   date: string;
   venue: string;
   status: "upcoming" | "past";
+  imageUrl?: string;
   placeholder?: boolean;
 }
 
 export interface Product {
   id: string;
   name: string;
+  description?: string;
   priceKes: number;
   sizes: string[];
   image?: string;
@@ -31,4 +33,14 @@ export interface CartItem {
   size: string;
   qty: number;
   priceKes: number;
+  image?: string;
+}
+
+export interface GalleryPhoto {
+  id: string;
+  title: string;
+  caption: string;
+  category: "Studio" | "Live Session" | "Merch" | "Behind the Scenes";
+  imageUrl: string;
+  createdAt: string;
 }

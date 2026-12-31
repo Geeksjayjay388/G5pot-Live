@@ -12,6 +12,7 @@ const CHANNEL_MAP: Record<string, { n: string; label: string }> = {
   "/exclusive": { n: "04", label: "Exclusive" },
   "/live": { n: "05", label: "Live" },
   "/shop": { n: "06", label: "Shop" },
+  "/shop/receipt": { n: "06", label: "Order Receipt" },
   "/about": { n: "07", label: "About" },
   "/admin": { n: "08", label: "Admin" },
 };

@@ -209,4 +209,52 @@ create policy "chat public insert" on public.chat_messages
 
 grant insert on public.rsvps, public.messages, public.chat_messages to anon, authenticated;
 
+-- Custom imagery and product descriptions for merch, events, and studio gallery pictures
+alter table public.products add column if not exists image_url text;
+alter table public.products add column if not exists description text not null default '';
+alter table public.events add column if not exists image_url text;
+
+create table if not exists public.gallery_photos (
+  id uuid primary key default gen_random_uuid(),
+  title text not null default '' check (char_length(title) <= 140),
+  caption text not null default '' check (char_length(caption) <= 500),
+  category text not null default 'Studio' check (category in ('Studio', 'Live Session', 'Merch', 'Behind the Scenes')),
+  image_url text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.gallery_photos enable row level security;
+
+drop policy if exists "gallery public read" on public.gallery_photos;
+create policy "gallery public read" on public.gallery_photos for select using (true);
+
+drop policy if exists "gallery admin write" on public.gallery_photos;
+create policy "gallery admin write" on public.gallery_photos for all using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.gallery_photos to anon, authenticated;
+grant insert, update, delete on public.gallery_photos to authenticated;
+
+-- Public media bucket for Admin image uploads (g5pot-media)
+insert into storage.buckets (id, name, public)
+values ('g5pot-media', 'g5pot-media', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "g5pot media public read" on storage.objects;
+create policy "g5pot media public read" on storage.objects
+  for select using (bucket_id = 'g5pot-media');
+
+drop policy if exists "g5pot media admin insert" on storage.objects;
+create policy "g5pot media admin insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'g5pot-media' and public.is_admin());
+
+drop policy if exists "g5pot media admin update" on storage.objects;
+create policy "g5pot media admin update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'g5pot-media' and public.is_admin());
+
+drop policy if exists "g5pot media admin delete" on storage.objects;
+create policy "g5pot media admin delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'g5pot-media' and public.is_admin());
 

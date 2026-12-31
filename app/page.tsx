@@ -1,72 +1,165 @@
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
-import { ArrowRight, Ticket, Lock, Calendar, MapPin } from "lucide-react";
+import { ArrowRight, Ticket, Lock, Calendar, MapPin, Image as ImageIcon } from "lucide-react";
 import { getEpisodes } from "@/lib/youtube";
-import { matchProductImage, SCHEDULE } from "@/lib/placeholders";
-import type { G5Event, Product } from "@/lib/types";
+import { SCHEDULE } from "@/lib/placeholders";
+import { readCatalogMeta } from "@/lib/catalog-meta";
+import type { G5Event, GalleryPhoto, Product } from "@/lib/types";
 import BroadcastHero from "@/components/BroadcastHero";
 import EpisodeTape from "@/components/EpisodeTape";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
 
-export const revalidate = 60;
+export const revalidate = 0;
 
-async function getHomeLiveData(): Promise<{ upcomingEvents: G5Event[]; products: Product[] }> {
+async function getHomeLiveData(): Promise<{
+  upcomingEvents: G5Event[];
+  products: Product[];
+  gallery: GalleryPhoto[];
+}> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) return { upcomingEvents: [], products: [] };
+  if (!url || !anon) return { upcomingEvents: [], products: [], gallery: [] };
 
   try {
     const client = createClient(url, anon, { auth: { persistSession: false } });
-    const [evRes, prRes] = await Promise.all([
+    const [meta, evRes, prRes, galRes] = await Promise.all([
+      readCatalogMeta(),
       client
         .from("events")
-        .select("id, title, starts_at, venue, status")
+        .select("id, title, starts_at, venue, status, image_url")
         .eq("status", "upcoming")
         .order("starts_at", { ascending: true, nullsFirst: false })
         .limit(3),
       client
         .from("products")
-        .select("id, name, price_kes, sizes, active")
+        .select("id, name, description, price_kes, sizes, active, image_url")
         .eq("active", true)
         .order("created_at", { ascending: false })
         .limit(3),
+      client
+        .from("gallery_photos")
+        .select("id, title, caption, category, image_url, created_at")
+        .order("created_at", { ascending: false })
+        .limit(6),
     ]);
 
+    let evRows = evRes.data as Record<string, unknown>[] | null;
+    let evErr = evRes.error;
+    if (evErr?.message?.includes("image_url")) {
+      const fb = await client
+        .from("events")
+        .select("id, title, starts_at, venue, status")
+        .eq("status", "upcoming")
+        .order("starts_at", { ascending: true, nullsFirst: false })
+        .limit(3);
+      evRows = fb.data as Record<string, unknown>[] | null;
+      evErr = fb.error;
+    }
+
+    let prRows = prRes.data as Record<string, unknown>[] | null;
+    let prErr = prRes.error;
+    if (prErr && (prErr.message.includes("image_url") || prErr.message.includes("description"))) {
+      const cols = ["id", "name", "price_kes", "sizes", "active"];
+      if (!prErr.message.includes("image_url")) cols.push("image_url");
+      if (!prErr.message.includes("description")) cols.push("description");
+
+      const fb1 = await client
+        .from("products")
+        .select(cols.join(", "))
+        .eq("active", true)
+        .order("created_at", { ascending: false })
+        .limit(3);
+      prRows = fb1.data as Record<string, unknown>[] | null;
+      prErr = fb1.error;
+
+      if (prErr && (prErr.message.includes("image_url") || prErr.message.includes("description"))) {
+        const fb2 = await client
+          .from("products")
+          .select("id, name, price_kes, sizes, active")
+          .eq("active", true)
+          .order("created_at", { ascending: false })
+          .limit(3);
+        prRows = fb2.data as Record<string, unknown>[] | null;
+        prErr = fb2.error;
+      }
+    }
+
     const upcomingEvents: G5Event[] =
-      !evRes.error && Array.isArray(evRes.data)
-        ? evRes.data.map((row) => ({
-            id: String(row.id),
-            title: row.title,
-            date: row.starts_at
-              ? new Date(row.starts_at).toLocaleString("en-KE", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })
-              : "Date to be announced",
-            venue: row.venue || "Nairobi",
-            status: "upcoming",
-          }))
+      !evErr && Array.isArray(evRows)
+        ? evRows.map((row) => {
+            const id = String(row.id);
+            const evMeta = meta.events[id];
+            const dbImg = typeof row.image_url === "string" && row.image_url ? row.image_url : undefined;
+            const metaImg = typeof evMeta?.imageUrl === "string" && evMeta.imageUrl ? evMeta.imageUrl : undefined;
+            return {
+              id,
+              title: String(row.title ?? ""),
+              date: row.starts_at
+                ? new Date(String(row.starts_at)).toLocaleString("en-KE", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })
+                : "Date to be announced",
+              venue: typeof row.venue === "string" && row.venue ? row.venue : "Nairobi",
+              status: "upcoming",
+              imageUrl: dbImg || metaImg,
+            };
+          })
         : [];
 
     const products: Product[] =
-      !prRes.error && Array.isArray(prRes.data)
-        ? prRes.data.map((row) => ({
+      !prErr && Array.isArray(prRows)
+        ? prRows.map((row) => {
+            const id = String(row.id);
+            const prMeta = meta.products[id];
+            const dbImg =
+              typeof row.image_url === "string" && row.image_url.trim()
+                ? row.image_url.trim()
+                : undefined;
+            const metaImg =
+              typeof prMeta?.imageUrl === "string" && prMeta.imageUrl.trim()
+                ? prMeta.imageUrl.trim()
+                : undefined;
+            const dbDesc =
+              typeof row.description === "string" && row.description.trim()
+                ? row.description.trim()
+                : undefined;
+            const metaDesc =
+              typeof prMeta?.description === "string" && prMeta.description.trim()
+                ? prMeta.description.trim()
+                : undefined;
+
+            return {
+              id,
+              name: String(row.name ?? ""),
+              description: dbDesc || metaDesc,
+              priceKes: Number(row.price_kes) || 0,
+              sizes: Array.isArray(row.sizes) && row.sizes.length > 0 ? (row.sizes as string[]) : ["One Size"],
+              image: dbImg || metaImg,
+            };
+          })
+        : [];
+
+    const gallery: GalleryPhoto[] =
+      !galRes.error && Array.isArray(galRes.data)
+        ? galRes.data.map((row: Record<string, unknown>) => ({
             id: String(row.id),
-            name: row.name,
-            priceKes: Number(row.price_kes) || 0,
-            sizes: Array.isArray(row.sizes) && row.sizes.length > 0 ? row.sizes : ["One Size"],
-            image: matchProductImage(row.name),
+            title: String(row.title ?? ""),
+            caption: String(row.caption ?? ""),
+            category: (row.category as GalleryPhoto["category"]) || "Studio",
+            imageUrl: String(row.image_url ?? ""),
+            createdAt: String(row.created_at ?? ""),
           }))
         : [];
 
-    return { upcomingEvents, products };
+    return { upcomingEvents, products, gallery };
   } catch {
-    return { upcomingEvents: [], products: [] };
+    return { upcomingEvents: [], products: [], gallery: [] };
   }
 }
 
 export default async function Home() {
-  const [episodes, { upcomingEvents, products }] = await Promise.all([
+  const [episodes, { upcomingEvents, products, gallery }] = await Promise.all([
     getEpisodes(6),
     getHomeLiveData(),
   ]);
@@ -174,7 +267,7 @@ export default async function Home() {
                 <article key={ev.id} className="pass-ticket">
                   <div className="pass-main">
                     <img
-                      src="/images/studio-atmosphere.jpg"
+                      src={ev.imageUrl || "/images/studio-atmosphere.jpg"}
                       alt=""
                       className="pass-main-bg"
                       referrerPolicy="no-referrer"
@@ -320,42 +413,102 @@ export default async function Home() {
             </div>
           </Reveal>
         ) : (
+          <StaggerGroup className="shop-grid">
+            {products.map((p) => {
+              const productHref = `/shop/${encodeURIComponent(p.id)}`;
+              return (
+                <StaggerItem key={p.id}>
+                  <article className="product-card paper-card">
+                    <Link
+                      href={productHref}
+                      className="product-media product-media-link"
+                      aria-label={`View ${p.name} details`}
+                    >
+                      {p.image ? (
+                        <img
+                          src={p.image}
+                          alt={p.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="product-img"
+                        />
+                      ) : (
+                        <div className="product-media-empty">
+                          <ImageIcon size={26} />
+                          <span className="mono">No Photo Uploaded</span>
+                        </div>
+                      )}
+                    </Link>
+                    <div className="product-body">
+                      <div className="product-head-row">
+                        <span className="eyebrow">G5POT Apparel</span>
+                        <span className="product-price-pill">
+                          {p.priceKes > 0 ? `KES ${p.priceKes.toLocaleString()}` : "TBA"}
+                        </span>
+                      </div>
+                      <h3>
+                        <Link href={productHref} className="product-title-link">
+                          {p.name}
+                        </Link>
+                      </h3>
+                      {p.description && (
+                        <p className="product-excerpt">{p.description}</p>
+                      )}
+                      <div className="product-sizes-meta mono">
+                        Sizes: {p.sizes.join(" · ")}
+                      </div>
+                      <div style={{ marginTop: "auto", paddingTop: "0.5rem" }}>
+                        <Link href={productHref} className="btn btn-primary btn-sm" style={{ width: "100%" }}>
+                          View &amp; Order <ArrowRight size={13} />
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                </StaggerItem>
+              );
+            })}
+          </StaggerGroup>
+        )}
+      </section>
+
+      {/* Studio Pictures Gallery (renders when photos are posted in Admin) */}
+      {gallery.length > 0 && (
+        <section className="section">
+          <Reveal>
+            <div className="section-head">
+              <div>
+                <p className="eyebrow">From The Floor</p>
+                <h2 style={{ marginTop: "0.35rem" }}>Studio Pictures</h2>
+              </div>
+              <Link href="/about" className="section-link">
+                View Full Gallery <ArrowRight size={14} />
+              </Link>
+            </div>
+          </Reveal>
+
           <StaggerGroup className="grid-3">
-            {products.map((p) => (
-              <StaggerItem key={p.id}>
-                <article className="product-card paper-card">
-                  <div className="product-media">
+            {gallery.map((photo) => (
+              <StaggerItem key={photo.id}>
+                <article className="studio-photo-card glass">
+                  <div className="studio-photo-media">
                     <img
-                      src={p.image || matchProductImage(p.name)}
-                      alt={p.name}
+                      src={photo.imageUrl}
+                      alt={photo.title || "G5POT studio photo"}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="product-img"
                     />
                   </div>
-                  <div className="product-body">
-                    <div className="product-head-row">
-                      <span className="eyebrow">G5POT Apparel</span>
-                      <span className="product-price-pill">
-                        {p.priceKes > 0 ? `KES ${p.priceKes.toLocaleString()}` : "TBA"}
-                      </span>
-                    </div>
-                    <h3>{p.name}</h3>
-                    <div className="product-sizes-meta mono">
-                      Sizes: {p.sizes.join(" · ")}
-                    </div>
-                    <div style={{ marginTop: "auto", paddingTop: "0.5rem" }}>
-                      <Link href="/shop" className="btn btn-primary btn-sm" style={{ width: "100%" }}>
-                        View &amp; Order <ArrowRight size={13} />
-                      </Link>
-                    </div>
+                  <div className="studio-photo-body">
+                    <span className="eyebrow">{photo.category}</span>
+                    <h3>{photo.title || "Studio Frame"}</h3>
+                    {photo.caption && <p>{photo.caption}</p>}
                   </div>
                 </article>
               </StaggerItem>
             ))}
           </StaggerGroup>
-        )}
-      </section>
+        </section>
+      )}
 
       {/* Exclusive Room Teaser */}
       <section className="section">
