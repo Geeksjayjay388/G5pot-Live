@@ -12,9 +12,19 @@ import {
   RefreshCw,
 } from "lucide-react";
 import YouTubeIcon from "@/components/YouTubeIcon";
+import ProgramGuide from "@/components/ProgramGuide";
 import { SCHEDULE } from "@/lib/placeholders";
+import type { ProgramSlot } from "@/lib/types";
 import { Reveal } from "@/components/MotionPrimitives";
 import { getSupabaseBrowser } from "@/lib/supabase";
+
+const DEFAULT_GUIDE_ITEMS: ProgramSlot[] = SCHEDULE.map((s, idx) => ({
+  id: `slot-${idx + 1}`,
+  day: s.day,
+  show: s.show,
+  time: s.time,
+  format: "live",
+}));
 
 interface ChatMsg {
   id?: string;
@@ -362,20 +372,11 @@ export default function LivePage() {
               <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Schedule</h2>
             </div>
 
-            <div className="guide-panel glass">
-              <div className="guide-header">
-                <span>Day</span>
-                <span>Programme</span>
-                <span style={{ textAlign: "right" }}>Format</span>
-              </div>
-              {SCHEDULE.map((s) => (
-                <div key={s.day} className="guide-row">
-                  <span className="guide-day">{s.day}</span>
-                  <span className="guide-show">{s.show}</span>
-                  <span className="guide-status">YouTube Live</span>
-                </div>
-              ))}
-            </div>
+            <ProgramGuide
+              initialItems={DEFAULT_GUIDE_ITEMS}
+              liveOverride={liveState}
+              onLivePage
+            />
           </section>
         </Reveal>
 

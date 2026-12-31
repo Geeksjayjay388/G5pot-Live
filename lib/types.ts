@@ -5,6 +5,9 @@ export interface Episode {
   thumbnail: string;
   url: string;
   placeholder?: boolean;
+  isPremiere?: boolean;
+  premiereState?: "live" | "upcoming";
+  premiereAt?: string;
 }
 
 export interface G5Event {
@@ -52,4 +55,13 @@ export interface GalleryPhoto {
   category: "Studio" | "Live Session" | "Merch" | "Behind the Scenes";
   imageUrl: string;
   createdAt: string;
+}
+
+export interface ProgramSlot {
+  id: string;
+  day: string;
+  show: string;
+  time?: string;
+  format: "live" | "recorded";
+  linkUrl?: string;
 }

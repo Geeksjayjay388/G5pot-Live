@@ -4,14 +4,23 @@ import Link from "next/link";
 import { Send, CheckCircle2, AlertCircle, ExternalLink, Radio, Calendar, ArrowRight, X } from "lucide-react";
 import { SCHEDULE } from "@/lib/placeholders";
 import { getSupabaseBrowser } from "@/lib/supabase";
-import type { GalleryPhoto } from "@/lib/types";
+import type { GalleryPhoto, ProgramSlot } from "@/lib/types";
 import { Reveal } from "@/components/MotionPrimitives";
+
+const DEFAULT_GUIDE_SLOTS: ProgramSlot[] = SCHEDULE.map((s, idx) => ({
+  id: `slot-${idx + 1}`,
+  day: s.day,
+  show: s.show,
+  time: s.time,
+  format: "live",
+}));
 
 export default function AboutPage() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
   const [activePhoto, setActivePhoto] = useState<GalleryPhoto | null>(null);
+  const [programGuide, setProgramGuide] = useState<ProgramSlot[]>(DEFAULT_GUIDE_SLOTS);
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
@@ -34,6 +43,22 @@ export default function AboutPage() {
             createdAt: String(row.created_at ?? ""),
           })),
         );
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/program-guide", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !Array.isArray(data?.items) || data.items.length === 0) return;
+        setProgramGuide(data.items as ProgramSlot[]);
+      })
+      .catch(() => {
+        // Keep default lineup cleanly
       });
     return () => {
       active = false;
@@ -146,8 +171,8 @@ export default function AboutPage() {
         </Reveal>
 
         <div className="grid-3">
-          {SCHEDULE.map((slot, i) => (
-            <Reveal key={slot.day} delay={i * 0.05}>
+          {programGuide.map((slot, i) => (
+            <Reveal key={slot.id} delay={i * 0.05}>
               <article
                 className="glass"
                 style={{
@@ -166,7 +191,9 @@ export default function AboutPage() {
                 </div>
                 <h3 style={{ fontSize: "1.45rem", color: "var(--white)" }}>{slot.show}</h3>
                 <p style={{ color: "var(--grey)", fontSize: "0.86rem" }}>
-                  Streamed live on G5POT LIVE &amp; @hhthepriest.
+                  {slot.format === "recorded"
+                    ? "Pre-recorded edition available on demand."
+                    : "Streamed live on G5POT LIVE & @hhthepriest."}
                 </p>
               </article>
             </Reveal>

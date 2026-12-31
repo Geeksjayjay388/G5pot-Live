@@ -2,11 +2,12 @@ import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import { ArrowRight, Ticket, Lock, Calendar, MapPin, Image as ImageIcon } from "lucide-react";
 import { getEpisodes } from "@/lib/youtube";
-import { SCHEDULE } from "@/lib/placeholders";
+import { readProgramGuide } from "@/lib/program-guide";
 import { readCatalogMeta } from "@/lib/catalog-meta";
 import type { G5Event, GalleryPhoto, Product } from "@/lib/types";
 import BroadcastHero from "@/components/BroadcastHero";
 import EpisodeTape from "@/components/EpisodeTape";
+import ProgramGuide from "@/components/ProgramGuide";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
 
 export const revalidate = 0;
@@ -159,8 +160,9 @@ async function getHomeLiveData(): Promise<{
 }
 
 export default async function Home() {
-  const [episodes, { upcomingEvents, products, gallery }] = await Promise.all([
+  const [episodes, programGuide, { upcomingEvents, products, gallery }] = await Promise.all([
     getEpisodes(6),
+    readProgramGuide(),
     getHomeLiveData(),
   ]);
 
@@ -200,26 +202,7 @@ export default async function Home() {
         </Reveal>
 
         <Reveal delay={0.08}>
-          <div className="guide-panel glass" role="table" aria-label="Programme guide">
-            <div className="guide-header" role="row">
-              <span role="columnheader">Day</span>
-              <span role="columnheader">Programme</span>
-              <span role="columnheader" style={{ textAlign: "right" }}>Format</span>
-            </div>
-            {SCHEDULE.map((s) => (
-              <div key={s.day} role="row" className="guide-row">
-                <span role="cell" className="guide-day">
-                  {s.day}
-                </span>
-                <span role="cell" className="guide-show">
-                  {s.show}
-                </span>
-                <span role="cell" className="guide-status">
-                  YouTube Live
-                </span>
-              </div>
-            ))}
-          </div>
+          <ProgramGuide initialItems={programGuide} />
         </Reveal>
       </section>
 

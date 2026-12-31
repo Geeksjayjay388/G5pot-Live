@@ -20,13 +20,21 @@ export default function EpisodeTape({
   const [imgError, setImgError] = useState(false);
 
   const isActive = current?.id === episode.id;
-  const watchHref = `/episodes/${encodeURIComponent(episode.id)}`;
+  const isPremiere = Boolean(episode.isPremiere);
+  const isPremiereLive = isPremiere && episode.premiereState === "live";
+  const watchHref = isPremiereLive ? "/live" : `/episodes/${encodeURIComponent(episode.id)}`;
   const epNum = String(index + 1).padStart(2, "0");
-  const dateLabel = episode.publishedAt
-    ? new Date(episode.publishedAt).toLocaleDateString("en-KE", {
-        dateStyle: "medium",
-      })
-    : "Schedule pending";
+  const rawDate = episode.premiereAt || episode.publishedAt;
+  const dateLabel = isPremiereLive
+    ? "On Air Now"
+    : rawDate
+      ? new Date(rawDate).toLocaleString(
+          "en-KE",
+          isPremiere
+            ? { dateStyle: "medium", timeStyle: "short" }
+            : { dateStyle: "medium" },
+        )
+      : "Schedule pending";
 
   function sendToMiniDock() {
     setExpanded(false);
@@ -34,7 +42,11 @@ export default function EpisodeTape({
   }
 
   return (
-    <article className={`tape-card glass ${isActive ? "tape-card-playing" : ""}`}>
+    <article
+      className={`tape-card glass ${isActive ? "tape-card-playing" : ""} ${
+        isPremiere ? (isPremiereLive ? "tape-card-premiere-live" : "tape-card-premiere") : ""
+      }`}
+    >
       <div className="tape-media-wrap">
         {episode.thumbnail && !imgError ? (
           <img
@@ -48,10 +60,20 @@ export default function EpisodeTape({
         ) : (
           <div className="tape-thumb-empty">
             <Radio size={22} opacity={0.45} />
-            <span>Tape {epNum}</span>
+            <span>{isPremiere ? "Premiere" : `Tape ${epNum}`}</span>
           </div>
         )}
         <div className="tape-thumb-scrim" aria-hidden="true" />
+        {isPremiere && (
+          <span
+            className={`tape-premiere-badge ${
+              isPremiereLive ? "tape-premiere-badge-live" : "tape-premiere-badge-upcoming"
+            }`}
+          >
+            {isPremiereLive && <i className="tape-premiere-dot" aria-hidden="true" />}
+            {isPremiereLive ? "Premiere · Live" : "Premiere"}
+          </span>
+        )}
         <Link
           href={watchHref}
           className="tape-play-overlay"
@@ -65,7 +87,14 @@ export default function EpisodeTape({
 
       <div className="tape-body">
         <div className="tape-meta-row">
-          {isActive ? (
+          {isPremiereLive ? (
+            <span className="status-inline status-live" style={{ fontSize: "0.64rem" }}>
+              <i className="status-live-dot" aria-hidden="true" style={{ width: 6, height: 6 }} />
+              Premiering Now
+            </span>
+          ) : isPremiere ? (
+            <span className="tape-premiere-text">Upcoming Premiere</span>
+          ) : isActive ? (
             <span className="status-inline status-live" style={{ fontSize: "0.64rem" }}>
               <i className="status-live-dot" aria-hidden="true" style={{ width: 6, height: 6 }} />
               {isPlaying ? "In Dock" : "Loaded"}
@@ -74,7 +103,7 @@ export default function EpisodeTape({
             <span>EP {epNum}</span>
           )}
           <span aria-hidden="true">·</span>
-          <time dateTime={episode.publishedAt || undefined}>{dateLabel}</time>
+          <time dateTime={rawDate || undefined}>{dateLabel}</time>
         </div>
 
         <Link href={watchHref} className="tape-title-btn">
@@ -82,9 +111,9 @@ export default function EpisodeTape({
         </Link>
 
         <div className="tape-actions">
-          <Link href={watchHref} className="btn btn-glass btn-sm">
+          <Link href={watchHref} className={isPremiere ? "btn btn-primary btn-sm" : "btn btn-glass btn-sm"}>
             <Play size={12} fill="currentColor" />
-            Play Episode
+            {isPremiere ? "Watch Premiere" : "Play Episode"}
           </Link>
 
           {episode.placeholder ? (

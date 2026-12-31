@@ -21,7 +21,13 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
   const featured = !query.trim() ? filtered[0] : null;
   const archive = featured ? filtered.slice(1) : filtered;
   const featuredActive = featured ? current?.id === featured.id : false;
-  const featuredHref = featured ? `/episodes/${encodeURIComponent(featured.id)}` : "/episodes";
+  const featuredIsPremiere = Boolean(featured?.isPremiere);
+  const featuredPremiereLive = featuredIsPremiere && featured?.premiereState === "live";
+  const featuredHref = featured
+    ? featuredPremiereLive
+      ? "/live"
+      : `/episodes/${encodeURIComponent(featured.id)}`
+    : "/episodes";
 
   function sendFeaturedToDock() {
     if (!featured) return;
@@ -68,7 +74,13 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
       {featured && (
         <Reveal>
           <article
-            className={`episode-featured glass ${featuredActive ? "tape-card-playing" : ""}`}
+            className={`episode-featured glass ${featuredActive ? "tape-card-playing" : ""} ${
+              featuredIsPremiere
+                ? featuredPremiereLive
+                  ? "tape-card-premiere-live"
+                  : "tape-card-premiere"
+                : ""
+            }`}
             style={{ marginBottom: "2.5rem" }}
           >
             <div className="episode-featured-media">
@@ -83,10 +95,22 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
               ) : (
                 <div className="tape-thumb-empty">
                   <Radio size={28} opacity={0.45} />
-                  <span>Featured Broadcast</span>
+                  <span>{featuredIsPremiere ? "YouTube Premiere" : "Featured Broadcast"}</span>
                 </div>
               )}
               <div className="tape-thumb-scrim" aria-hidden="true" />
+              {featuredIsPremiere && (
+                <span
+                  className={`tape-premiere-badge ${
+                    featuredPremiereLive
+                      ? "tape-premiere-badge-live"
+                      : "tape-premiere-badge-upcoming"
+                  }`}
+                >
+                  {featuredPremiereLive && <i className="tape-premiere-dot" aria-hidden="true" />}
+                  {featuredPremiereLive ? "Premiere · Live" : "Premiere"}
+                </span>
+              )}
               <Link
                 href={featuredHref}
                 className="tape-play-overlay"
@@ -101,7 +125,14 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
             <div className="episode-featured-body">
               <div>
                 <div className="tape-meta-row">
-                  {featuredActive ? (
+                  {featuredPremiereLive ? (
+                    <span className="status-inline status-live" style={{ fontSize: "0.64rem" }}>
+                      <i className="status-live-dot" aria-hidden="true" style={{ width: 6, height: 6 }} />
+                      Premiering Now
+                    </span>
+                  ) : featuredIsPremiere ? (
+                    <span className="tape-premiere-text">Upcoming Premiere</span>
+                  ) : featuredActive ? (
                     <span className="status-inline status-live" style={{ fontSize: "0.64rem" }}>
                       <i className="status-live-dot" aria-hidden="true" style={{ width: 6, height: 6 }} />
                       {isPlaying ? "In Dock" : "Loaded"}
@@ -109,15 +140,22 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
                   ) : (
                     <span>Latest Broadcast</span>
                   )}
-                  <span aria-hidden="true">·</span>
-                  <span>EP 01</span>
-                  {featured.publishedAt && (
+                  {!featuredIsPremiere && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <time dateTime={featured.publishedAt}>
-                        {new Date(featured.publishedAt).toLocaleDateString("en-KE", {
-                          dateStyle: "medium",
-                        })}
+                      <span>EP 01</span>
+                    </>
+                  )}
+                  {(featured.premiereAt || featured.publishedAt) && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <time dateTime={featured.premiereAt || featured.publishedAt}>
+                        {new Date(featured.premiereAt || featured.publishedAt).toLocaleString(
+                          "en-KE",
+                          featuredIsPremiere
+                            ? { dateStyle: "medium", timeStyle: "short" }
+                            : { dateStyle: "medium" },
+                        )}
                       </time>
                     </>
                   )}
@@ -133,14 +171,18 @@ export default function EpisodesArchive({ episodes }: { episodes: Episode[] }) {
                     maxWidth: "46ch",
                   }}
                 >
-                  Powered by YouTube (@hhthepriest) and streamed on its own dedicated G5POT LIVE watch page. Press play for the full-page player, or send it to the mini dock while browsing.
+                  {featuredIsPremiere
+                    ? featuredPremiereLive
+                      ? "This YouTube Premiere from @hhthepriest is streaming live right now. Join the live watch room and studio chat."
+                      : "Upcoming YouTube Premiere from @hhthepriest. Open the watch page to tune in as soon as the countdown hits zero."
+                    : "Powered by YouTube (@hhthepriest) and streamed on its own dedicated G5POT LIVE watch page. Press play for the full-page player, or send it to the mini dock while browsing."}
                 </p>
               </div>
 
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.9rem" }}>
                 <Link href={featuredHref} className="btn btn-primary">
                   <Play size={14} fill="currentColor" />
-                  Play Episode
+                  {featuredIsPremiere ? "Watch Premiere" : "Play Episode"}
                 </Link>
 
                 {featured.placeholder ? (

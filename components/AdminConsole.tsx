@@ -33,11 +33,15 @@ import {
   Receipt,
   Truck,
   UserPlus,
+  CalendarClock,
+  ArrowUp,
+  ArrowDown,
+  Save,
 } from "lucide-react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import { resolveAdminIdentity } from "@/lib/admin-identity";
-import type { Episode, OrderStatus } from "@/lib/types";
+import type { Episode, OrderStatus, ProgramSlot } from "@/lib/types";
 import type { PodAllowedUser, StoredOrder } from "@/lib/orders-store";
 import type { ManagedAdminRecord } from "@/app/api/admin/admins/route";
 import AdminImagePicker from "./AdminImagePicker";
@@ -47,6 +51,7 @@ type AuthMode = "signin" | "reset";
 type AdminTab =
   | "overview"
   | "episodes"
+  | "guide"
   | "events"
   | "products"
   | "orders"
@@ -55,6 +60,16 @@ type AdminTab =
   | "messages"
   | "admins"
   | "security";
+
+const GUIDE_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
 
 interface DbEpisode {
   id: string;
@@ -189,6 +204,9 @@ export default function AdminConsole() {
   const [managedAdmins, setManagedAdmins] = useState<ManagedAdminRecord[]>([]);
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminNote, setNewAdminNote] = useState("");
+  const [guideItems, setGuideItems] = useState<ProgramSlot[]>([]);
+  const [guideSaving, setGuideSaving] = useState(false);
+  const [guideSyncNotice, setGuideSyncNotice] = useState<string | null>(null);
 
   // Filters
   const [rsvpQuery, setRsvpQuery] = useState("");
@@ -300,7 +318,7 @@ export default function AdminConsole() {
     if (!supabase || !session?.user) return;
     setLoadingData(true);
     try {
-      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes, ordRes, admRes] = await Promise.all([
+      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes, ordRes, admRes, guideRes] = await Promise.all([
         supabase.from("episodes").select("*").order("published_at", { ascending: false, nullsFirst: false }),
         supabase.from("events").select("*").order("starts_at", { ascending: false, nullsFirst: false }),
         supabase.from("products").select("*").order("created_at", { ascending: false }),
@@ -323,6 +341,9 @@ export default function AdminConsole() {
         })
           .then((r) => (r.ok ? r.json() : { admins: [] }))
           .catch(() => ({ admins: [] })),
+        fetch("/api/program-guide", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : { items: [] }))
+          .catch(() => ({ items: [] })),
       ]);
 
       const metaProducts = (metaRes?.products ?? {}) as Record<string, { imageUrl?: string | null; description?: string }>;
@@ -358,6 +379,9 @@ export default function AdminConsole() {
       setOrders(Array.isArray(ordRes?.orders) ? ordRes.orders : []);
       setPodUsers(Array.isArray(ordRes?.podUsers) ? ordRes.podUsers : []);
       setManagedAdmins(Array.isArray(admRes?.admins) ? admRes.admins : []);
+      if (Array.isArray(guideRes?.items) && guideRes.items.length > 0) {
+        setGuideItems(guideRes.items as ProgramSlot[]);
+      }
       setYtEpisodes(Array.isArray(ytRes?.episodes) ? ytRes.episodes.filter((e: Episode) => !e.placeholder) : []);
     } finally {
       setLoadingData(false);
@@ -1323,6 +1347,7 @@ export default function AdminConsole() {
   const tabs: { id: AdminTab; label: string; Icon: typeof LayoutDashboard; badge?: number }[] = [
     { id: "overview", label: "Overview", Icon: LayoutDashboard },
     { id: "episodes", label: "Episodes", Icon: Tv, badge: liveEpisodes.length },
+    { id: "guide", label: "Guide", Icon: CalendarClock, badge: guideItems.length },
     { id: "events", label: "Events", Icon: Ticket, badge: events.length },
     { id: "products", label: "Shop", Icon: ShoppingBag, badge: products.length },
     { id: "orders", label: "Orders & POD", Icon: Receipt, badge: orders.length },
@@ -2489,6 +2514,254 @@ export default function AdminConsole() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ===================== PROGRAMME GUIDE ===================== */}
+          {tab === "guide" && (
+            <div className="admin-section-stack">
+              <div className="admin-panel-head">
+                <div>
+                  <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Programme Guide</h2>
+                  <p className="admin-muted">
+                    Update the weekly lineup shown on Home, Live, and About. Live shows glow red automatically whenever YouTube is streaming on that day; Pre-Recorded shows display a Watch button linking to your chosen video or episode.
+                  </p>
+                </div>
+                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn btn-glass btn-sm"
+                    onClick={() => {
+                      const nextId = `slot-${Date.now().toString(36)}`;
+                      setGuideItems((prev) => [
+                        ...prev,
+                        {
+                          id: nextId,
+                          day: "Wednesday",
+                          show: "",
+                          time: "Weekly Broadcast",
+                          format: "live",
+                          linkUrl: "",
+                        },
+                      ]);
+                    }}
+                  >
+                    <Plus size={13} /> Add Show
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={guideSaving || guideItems.length === 0}
+                    onClick={async () => {
+                      if (!session?.access_token) return;
+                      const cleaned = guideItems.filter((item) => item.show.trim().length > 0);
+                      if (cleaned.length === 0) {
+                        flash(false, "Please enter a show title before saving.");
+                        return;
+                      }
+                      setGuideSaving(true);
+                      setGuideSyncNotice(null);
+                      try {
+                        const res = await fetch("/api/program-guide", {
+                          method: "PUT",
+                          headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${session.access_token}`,
+                          },
+                          body: JSON.stringify({ items: cleaned }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          flash(false, data.error ?? "Could not save Programme Guide.");
+                          return;
+                        }
+                        if (Array.isArray(data.items)) {
+                          setGuideItems(data.items as ProgramSlot[]);
+                        }
+                        if (data.syncedToDb === false) {
+                          setGuideSyncNotice(
+                            "Saved locally. To persist Programme Guide edits across Vercel deployments, re-run the latest supabase/schema.sql in Supabase SQL Editor.",
+                          );
+                          flash(true, "Programme Guide saved locally (run schema.sql to sync with Supabase).");
+                        } else {
+                          flash(true, "Programme Guide updated live across Home, Live, and About.");
+                        }
+                      } catch {
+                        flash(false, "Network error while saving Programme Guide.");
+                      } finally {
+                        setGuideSaving(false);
+                      }
+                    }}
+                  >
+                    {guideSaving ? <Loader2 size={13} className="spin-icon" /> : <Save size={13} />}
+                    {guideSaving ? "Saving..." : "Save Programme Guide"}
+                  </button>
+                </div>
+              </div>
+
+              {guideSyncNotice && (
+                <div className="notice notice-error" style={{ fontSize: "0.84rem" }}>
+                  {guideSyncNotice}
+                </div>
+              )}
+
+              <section className="glass admin-panel" style={{ gap: "1rem" }}>
+                {guideItems.length === 0 ? (
+                  <p className="admin-empty">No shows in the Programme Guide yet. Click Add Show to start.</p>
+                ) : (
+                  <div className="admin-guide-editor-list">
+                    {guideItems.map((slot, idx) => (
+                      <div key={slot.id} className="admin-guide-row">
+                        <div className="admin-guide-fields">
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`guide-day-${slot.id}`}>Day</label>
+                            <select
+                              id={`guide-day-${slot.id}`}
+                              value={slot.day}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setGuideItems((prev) =>
+                                  prev.map((s) => (s.id === slot.id ? { ...s, day: val } : s)),
+                                );
+                              }}
+                            >
+                              {GUIDE_DAYS.map((day) => (
+                                <option key={day} value={day}>
+                                  {day}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`guide-show-${slot.id}`}>Show Title</label>
+                            <input
+                              id={`guide-show-${slot.id}`}
+                              maxLength={80}
+                              value={slot.show}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setGuideItems((prev) =>
+                                  prev.map((s) => (s.id === slot.id ? { ...s, show: val } : s)),
+                                );
+                              }}
+                              placeholder="e.g. Man Day Monday"
+                            />
+                          </div>
+
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`guide-time-${slot.id}`}>Time / Note (Optional)</label>
+                            <input
+                              id={`guide-time-${slot.id}`}
+                              maxLength={60}
+                              value={slot.time}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setGuideItems((prev) =>
+                                  prev.map((s) => (s.id === slot.id ? { ...s, time: val } : s)),
+                                );
+                              }}
+                              placeholder="e.g. 8:00 PM EAT"
+                            />
+                          </div>
+
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor={`guide-fmt-${slot.id}`}>Format</label>
+                            <select
+                              id={`guide-fmt-${slot.id}`}
+                              value={slot.format}
+                              onChange={(e) => {
+                                const val = e.target.value === "recorded" ? "recorded" : "live";
+                                setGuideItems((prev) =>
+                                  prev.map((s) => (s.id === slot.id ? { ...s, format: val } : s)),
+                                );
+                              }}
+                            >
+                              <option value="live">YouTube Live</option>
+                              <option value="recorded">Pre-Recorded</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="admin-guide-bottom">
+                          <div className="field" style={{ marginBottom: 0, flex: "1 1 280px" }}>
+                            <label htmlFor={`guide-link-${slot.id}`}>
+                              {slot.format === "recorded"
+                                ? "Watch Link / YouTube Video ID (for Watch button)"
+                                : "Replay Link / YouTube Video ID (Optional)"}
+                            </label>
+                            <input
+                              id={`guide-link-${slot.id}`}
+                              maxLength={500}
+                              value={slot.linkUrl ?? ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setGuideItems((prev) =>
+                                  prev.map((s) => (s.id === slot.id ? { ...s, linkUrl: val } : s)),
+                                );
+                              }}
+                              placeholder={
+                                slot.format === "recorded"
+                                  ? "e.g. dQw4w9WgXcQ, /episodes/..., or https://youtube.com/..."
+                                  : "Optional replay link or /episodes"
+                              }
+                            />
+                          </div>
+
+                          <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              disabled={idx === 0}
+                              title="Move up"
+                              aria-label="Move show up"
+                              onClick={() =>
+                                setGuideItems((prev) => {
+                                  if (idx === 0) return prev;
+                                  const next = [...prev];
+                                  [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              disabled={idx === guideItems.length - 1}
+                              title="Move down"
+                              aria-label="Move show down"
+                              onClick={() =>
+                                setGuideItems((prev) => {
+                                  if (idx >= prev.length - 1) return prev;
+                                  const next = [...prev];
+                                  [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                                  return next;
+                                })
+                              }
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-glass btn-sm"
+                              disabled={guideItems.length <= 1}
+                              title="Remove show"
+                              aria-label="Remove show"
+                              onClick={() =>
+                                setGuideItems((prev) => prev.filter((s) => s.id !== slot.id))
+                              }
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
 

@@ -344,3 +344,30 @@ create policy "admin emails admin manage" on public.admin_emails
 
 grant select, insert, delete on public.admin_emails to authenticated;
 
+-- Editable Weekly Programme Guide managed from Admin Panel -> Guide
+create table if not exists public.program_guide (
+  id text primary key,
+  day text not null,
+  show text not null check (char_length(show) <= 80),
+  time_label text not null default '' check (char_length(time_label) <= 60),
+  format text not null default 'live' check (format in ('live', 'recorded')),
+  link_url text not null default '' check (char_length(link_url) <= 500),
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.program_guide enable row level security;
+
+drop policy if exists "program guide public read" on public.program_guide;
+create policy "program guide public read" on public.program_guide for select using (true);
+
+drop policy if exists "program guide admin write" on public.program_guide;
+create policy "program guide admin write" on public.program_guide
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+grant select on public.program_guide to anon, authenticated;
+grant insert, update, delete on public.program_guide to authenticated;
+
+

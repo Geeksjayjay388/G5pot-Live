@@ -1532,10 +1532,23 @@ main {
 }
 
 .guide-day {
+  display: grid;
+  gap: 0.15rem;
   font-family: var(--font-mono-face);
   font-size: 0.78rem;
   color: var(--grey);
   font-variant-numeric: tabular-nums;
+}
+
+.guide-time-sub {
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.guide-day-live {
+  color: #ffb4b2;
+  font-weight: 600;
 }
 
 .guide-show {
@@ -1548,6 +1561,9 @@ main {
 }
 
 .guide-status {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
   text-align: right;
   font-family: var(--font-mono-face);
   font-size: 0.7rem;
@@ -1556,19 +1572,167 @@ main {
   color: var(--grey);
 }
 
+.guide-format-idle {
+  display: grid;
+  justify-items: end;
+  gap: 0.25rem;
+}
+
+.guide-replay-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.64rem;
+  color: var(--off);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guide-row-live-now {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 57, 53, 0.18) 0%,
+    rgba(229, 57, 53, 0.08) 55%,
+    rgba(229, 57, 53, 0.16) 100%
+  );
+  box-shadow: inset 3px 0 0 var(--red);
+  animation: guide-row-pulse 2.4s ease-in-out infinite;
+}
+
+.guide-row-live-now:hover {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 57, 53, 0.24) 0%,
+    rgba(229, 57, 53, 0.12) 55%,
+    rgba(229, 57, 53, 0.22) 100%
+  );
+}
+
+@keyframes guide-row-pulse {
+  0%, 100% {
+    box-shadow: inset 3px 0 0 #e53935, inset 0 0 22px rgba(229, 57, 53, 0.1);
+  }
+  50% {
+    box-shadow: inset 3px 0 0 #ff6f6b, inset 0 0 34px rgba(229, 57, 53, 0.24);
+  }
+}
+
+.guide-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--r-pill);
+  background: rgba(229, 57, 53, 0.22);
+  border: 1px solid rgba(255, 107, 104, 0.72);
+  color: #ffffff;
+  font-family: var(--font-mono-face);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 0 18px rgba(229, 57, 53, 0.48), inset 0 0 8px rgba(255, 255, 255, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+a.guide-live-pill:hover {
+  background: rgba(229, 57, 53, 0.34);
+  box-shadow: 0 0 26px rgba(229, 57, 53, 0.68);
+  transform: translateY(-1px);
+}
+
+.guide-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff4d4a;
+  box-shadow: 0 0 10px #ff4d4a;
+  animation: live-dot-blink 1.2s ease-in-out infinite;
+}
+
+@keyframes live-dot-blink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+}
+
+.guide-watch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.44rem 0.85rem;
+  border-radius: var(--r-pill);
+  background: var(--white);
+  color: #0b0b0b;
+  border: 1px solid var(--white);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.guide-watch-btn:hover {
+  background: #e9e6de;
+  transform: translateY(-1px);
+}
+
+.admin-guide-editor-list {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.admin-guide-row {
+  padding: 1rem;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 0.75rem;
+}
+
+.admin-guide-fields {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 720px) {
+  .admin-guide-fields {
+    grid-template-columns: 0.9fr 1.4fr 1fr 1fr;
+  }
+}
+
+.admin-guide-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: end;
+  justify-content: space-between;
+}
+
 @media (max-width: 640px) {
   .guide-header,
   .guide-row {
-    grid-template-columns: 1fr 1.2fr 0.65fr;
+    grid-template-columns: 0.85fr 1.15fr 0.95fr;
     gap: 0.5rem;
-    padding: 0.9rem 1rem;
+    padding: 0.9rem 0.95rem;
   }
   .guide-show {
-    font-size: 1.05rem;
+    font-size: 1.02rem;
   }
   .guide-day,
   .guide-status {
-    font-size: 0.68rem;
+    font-size: 0.64rem;
+  }
+  .guide-live-pill,
+  .guide-watch-btn {
+    padding: 0.36rem 0.62rem;
+    font-size: 0.62rem;
   }
 }
 
@@ -1939,6 +2103,66 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.tape-card-premiere {
+  border-color: rgba(245, 243, 238, 0.42);
+  box-shadow: 0 0 0 1px rgba(245, 243, 238, 0.14), 0 18px 44px rgba(0, 0, 0, 0.42);
+}
+
+.tape-card-premiere-live {
+  border-color: rgba(229, 57, 53, 0.72);
+  box-shadow:
+    0 0 0 1px rgba(229, 57, 53, 0.3),
+    0 0 28px rgba(229, 57, 53, 0.28),
+    0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+.tape-premiere-badge {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.68rem;
+  border-radius: var(--r-pill);
+  font-family: var(--font-mono-face);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tape-premiere-badge-live {
+  background: rgba(211, 47, 47, 0.94);
+  border: 1px solid rgba(255, 138, 128, 0.78);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(229, 57, 53, 0.6);
+}
+
+.tape-premiere-badge-upcoming {
+  background: rgba(11, 11, 11, 0.86);
+  border: 1px solid rgba(245, 243, 238, 0.55);
+  color: #f5f3ee;
+  backdrop-filter: blur(8px);
+}
+
+.tape-premiere-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 8px #ffffff;
+  animation: live-dot-blink 1.2s ease-in-out infinite;
+}
+
+.tape-premiere-text {
+  color: var(--white);
+  font-weight: 700;
 }
 
 .episode-toolbar {
@@ -4142,6 +4366,58 @@ main {
 
 .band-light .guide-status {
   color: #3f3d37;
+}
+
+.band-light .guide-time-sub {
+  color: #6f6a60;
+}
+
+.band-light .guide-replay-link {
+  color: #0b0b0b;
+}
+
+.band-light .guide-row-live-now {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 57, 53, 0.14) 0%,
+    rgba(229, 57, 53, 0.06) 55%,
+    rgba(229, 57, 53, 0.12) 100%
+  );
+}
+
+.band-light .guide-row-live-now:hover {
+  background: linear-gradient(
+    90deg,
+    rgba(229, 57, 53, 0.2) 0%,
+    rgba(229, 57, 53, 0.09) 55%,
+    rgba(229, 57, 53, 0.18) 100%
+  );
+}
+
+.band-light .guide-day-live {
+  color: #b71c1c;
+}
+
+.band-light .guide-live-pill {
+  background: #d32f2f;
+  border-color: #b71c1c;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(211, 47, 47, 0.45);
+}
+
+.band-light a.guide-live-pill:hover {
+  background: #b71c1c;
+  box-shadow: 0 0 24px rgba(183, 28, 28, 0.55);
+}
+
+.band-light .guide-watch-btn {
+  background: #0b0b0b;
+  color: #f5f3ee;
+  border-color: #0b0b0b;
+}
+
+.band-light .guide-watch-btn:hover {
+  background: #242424;
 }
 
 /* Crisp Paper Cards (for Events tickets, Shop products, About story) */
