@@ -32,13 +32,16 @@ import {
   Camera,
   Receipt,
   Truck,
+  UserPlus,
 } from "lucide-react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import { resolveAdminIdentity } from "@/lib/admin-identity";
 import type { Episode, OrderStatus } from "@/lib/types";
 import type { PodAllowedUser, StoredOrder } from "@/lib/orders-store";
+import type { ManagedAdminRecord } from "@/app/api/admin/admins/route";
 import AdminImagePicker from "./AdminImagePicker";
+import GoogleSignInButton from "./GoogleSignInButton";
 
 type AuthMode = "signin" | "reset";
 type AdminTab =
@@ -50,6 +53,7 @@ type AdminTab =
   | "pictures"
   | "rsvps"
   | "messages"
+  | "admins"
   | "security";
 
 interface DbEpisode {
@@ -182,6 +186,9 @@ export default function AdminConsole() {
   const [podEmailInput, setPodEmailInput] = useState("");
   const [podNameInput, setPodNameInput] = useState("");
   const [podNoteInput, setPodNoteInput] = useState("");
+  const [managedAdmins, setManagedAdmins] = useState<ManagedAdminRecord[]>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [newAdminNote, setNewAdminNote] = useState("");
 
   // Filters
   const [rsvpQuery, setRsvpQuery] = useState("");
@@ -257,18 +264,26 @@ export default function AdminConsole() {
       }
 
       try {
-        const { data: profile, error } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", activeSession.user.id)
-          .maybeSingle();
+        const [accessRes, profRes] = await Promise.all([
+          fetch("/api/account/access", {
+            headers: { Authorization: `Bearer ${activeSession.access_token}` },
+            cache: "no-store",
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null),
+          supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", activeSession.user.id)
+            .maybeSingle(),
+        ]);
 
-        if (error) {
-          setRole("unknown");
-          setRoleError(error.message || "Could not verify admin role in Supabase.");
-        } else if (profile?.role === "admin") {
+        if (accessRes?.isAdmin || (!profRes.error && profRes.data?.role === "admin")) {
           setRole("admin");
           setRoleError(null);
+        } else if (profRes.error && !accessRes) {
+          setRole("unknown");
+          setRoleError(profRes.error.message || "Could not verify admin role in Supabase.");
         } else {
           setRole("fan");
           setRoleError(null);
@@ -285,7 +300,7 @@ export default function AdminConsole() {
     if (!supabase || !session?.user) return;
     setLoadingData(true);
     try {
-      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes, ordRes] = await Promise.all([
+      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes, ordRes, admRes] = await Promise.all([
         supabase.from("episodes").select("*").order("published_at", { ascending: false, nullsFirst: false }),
         supabase.from("events").select("*").order("starts_at", { ascending: false, nullsFirst: false }),
         supabase.from("products").select("*").order("created_at", { ascending: false }),
@@ -302,6 +317,12 @@ export default function AdminConsole() {
         })
           .then((r) => (r.ok ? r.json() : { orders: [], podUsers: [] }))
           .catch(() => ({ orders: [], podUsers: [] })),
+        fetch("/api/admin/admins", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : { admins: [] }))
+          .catch(() => ({ admins: [] })),
       ]);
 
       const metaProducts = (metaRes?.products ?? {}) as Record<string, { imageUrl?: string | null; description?: string }>;
@@ -336,6 +357,7 @@ export default function AdminConsole() {
       setMessages(msRes.error ? [] : ((msRes.data as MessageRow[]) ?? []));
       setOrders(Array.isArray(ordRes?.orders) ? ordRes.orders : []);
       setPodUsers(Array.isArray(ordRes?.podUsers) ? ordRes.podUsers : []);
+      setManagedAdmins(Array.isArray(admRes?.admins) ? admRes.admins : []);
       setYtEpisodes(Array.isArray(ytRes?.episodes) ? ytRes.episodes.filter((e: Episode) => !e.placeholder) : []);
     } finally {
       setLoadingData(false);
@@ -370,7 +392,7 @@ export default function AdminConsole() {
   }, [supabase, loadRoleAndMfa]);
 
   useEffect(() => {
-    if (session && !mfaChallengeFactorId) {
+    if (session && !mfaChallengeFactorId && role === "admin") {
       loadWorkspaceData();
     }
   }, [session, mfaChallengeFactorId, role, loadWorkspaceData]);
@@ -1109,14 +1131,26 @@ export default function AdminConsole() {
                   >
                     <div>
                       <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>
-                        {mode === "signin" ? "Welcome Back" : "Reset Password"}
+                        {mode === "signin" ? "Admin Panel Sign In" : "Reset Password"}
                       </h2>
                       <p style={{ color: "var(--grey)", fontSize: "0.86rem", marginTop: "0.25rem" }}>
                         {mode === "signin"
-                          ? "Sign in with your admin username or email address."
+                          ? "Sign in with your approved admin Google account or email."
                           : "Enter your admin email to receive a reset link."}
                       </p>
                     </div>
+
+                    {mode === "signin" && (
+                      <>
+                        <GoogleSignInButton
+                          nextPath="/admin"
+                          onError={(msg) => flash(false, msg)}
+                        />
+                        <div className="auth-divider">
+                          <span className="mono">OR SIGN IN WITH EMAIL</span>
+                        </div>
+                      </>
+                    )}
 
                     {notice && (
                       <div
@@ -1257,6 +1291,35 @@ export default function AdminConsole() {
     msgFilter === "All" ? true : m.type === msgFilter,
   );
 
+  if (role !== "admin") {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card glass-strong" style={{ textAlign: "center" }}>
+          <Lock size={28} color="#f3c4c3" style={{ margin: "0 auto" }} />
+          <div>
+            <p className="eyebrow">08 · Studio Control</p>
+            <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.5rem)", color: "var(--white)", marginTop: "0.25rem" }}>
+              Admin Access Required
+            </h1>
+            <p style={{ color: "var(--grey)", fontSize: "0.9rem", lineHeight: 1.55, marginTop: "0.45rem" }}>
+              {roleError
+                ? `Could not verify admin role: ${roleError}`
+                : `${user.email || "This account"} does not have Admin privileges. Ask an existing admin to add your email under Admin Panel -> Admins.`}
+            </p>
+          </div>
+          <div style={{ display: "flex", gap: "0.65rem", justifyContent: "center", flexWrap: "wrap" }}>
+            <Link href="/account" className="btn btn-primary btn-sm">
+              Go to Account
+            </Link>
+            <button type="button" className="btn btn-glass btn-sm" onClick={handleSignOut}>
+              <LogOut size={13} /> Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const tabs: { id: AdminTab; label: string; Icon: typeof LayoutDashboard; badge?: number }[] = [
     { id: "overview", label: "Overview", Icon: LayoutDashboard },
     { id: "episodes", label: "Episodes", Icon: Tv, badge: liveEpisodes.length },
@@ -1266,6 +1329,7 @@ export default function AdminConsole() {
     { id: "pictures", label: "Pictures", Icon: Camera, badge: galleryPhotos.length },
     { id: "rsvps", label: "RSVPs", Icon: Ticket, badge: rsvps.length },
     { id: "messages", label: "Inbox", Icon: MessageSquare, badge: messages.length },
+    { id: "admins", label: "Admins", Icon: UserPlus, badge: managedAdmins.length },
     { id: "security", label: "Security", Icon: ShieldCheck },
   ];
 
@@ -1281,7 +1345,7 @@ export default function AdminConsole() {
         <div>
           <p className="eyebrow">08 · Studio Control</p>
           <h1 style={{ fontSize: "clamp(2.4rem, 5vw, 4rem)", color: "var(--white)", marginTop: "0.2rem" }}>
-            Admin
+            Admin Panel
           </h1>
         </div>
 
@@ -1289,9 +1353,7 @@ export default function AdminConsole() {
           <div className="admin-avatar">{initials}</div>
           <div style={{ minWidth: 0 }}>
             <p className="admin-user-name">{displayHandle}</p>
-            <p className="mono admin-user-role">
-              {role === "admin" ? "Administrator" : "Read-Only Member"}
-            </p>
+            <p className="mono admin-user-role">Administrator</p>
           </div>
           <button
             type="button"
@@ -1311,17 +1373,6 @@ export default function AdminConsole() {
           </button>
         </div>
       </header>
-
-      {role !== "admin" && (
-        <div className="notice notice-error" style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
-          <Lock size={15} style={{ flexShrink: 0 }} />
-          <span>
-            {roleError
-              ? `Database permission error checking admin role: ${roleError} — re-run supabase/schema.sql in Supabase SQL Editor.`
-              : "This account does not have the admin role in Supabase yet. Have the developer enable admin access for it in the database."}
-          </span>
-        </div>
-      )}
 
       {notice && (
         <div
@@ -2438,6 +2489,155 @@ export default function AdminConsole() {
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* ===================== TEAM ADMINS BY EMAIL ===================== */}
+          {tab === "admins" && (
+            <div className="admin-section-stack">
+              <div className="admin-panel-head">
+                <div>
+                  <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Admin Accounts</h2>
+                  <p className="admin-muted">
+                    Grant Admin Panel access to any team member by email. When they sign in with Google or Email on Account, they automatically see the Admin Panel option — regular users never see it.
+                  </p>
+                </div>
+              </div>
+
+              <section className="glass admin-panel" style={{ gap: "1rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <UserPlus size={16} color="#86efac" />
+                  <h3 style={{ color: "var(--white)", fontSize: "1.25rem" }}>Add Admin by Email</h3>
+                </div>
+
+                <form
+                  className="grid-2"
+                  style={{ gap: "0.75rem", alignItems: "end" }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!session?.access_token) return;
+                    setSaving(true);
+                    try {
+                      const res = await fetch("/api/admin/admins", {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          Authorization: `Bearer ${session.access_token}`,
+                        },
+                        body: JSON.stringify({
+                          email: newAdminEmail,
+                          note: newAdminNote,
+                        }),
+                      });
+                      const data = await res.json().catch(() => ({}));
+                      if (!res.ok) {
+                        flash(false, data.error ?? "Could not add admin email.");
+                        return;
+                      }
+                      setManagedAdmins(Array.isArray(data.admins) ? data.admins : []);
+                      setNewAdminEmail("");
+                      setNewAdminNote("");
+                      flash(true, "Admin access granted. They will see 'Admin Panel' when signed in.");
+                    } finally {
+                      setSaving(false);
+                    }
+                  }}
+                >
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label htmlFor="new-admin-email">User Email Address</label>
+                    <input
+                      id="new-admin-email"
+                      type="email"
+                      required
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      placeholder="team@gmail.com"
+                    />
+                  </div>
+                  <div className="field" style={{ marginBottom: 0 }}>
+                    <label htmlFor="new-admin-note">Role / Label (Optional)</label>
+                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                      <input
+                        id="new-admin-note"
+                        maxLength={120}
+                        value={newAdminNote}
+                        onChange={(e) => setNewAdminNote(e.target.value)}
+                        placeholder="Studio Manager / Co-Host"
+                      />
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={saving} style={{ flexShrink: 0 }}>
+                        <Plus size={13} /> Make Admin
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </section>
+
+              <section className="glass admin-panel" style={{ gap: "1rem" }}>
+                <h3 style={{ color: "var(--white)", fontSize: "1.25rem" }}>
+                  Authorized Admins ({managedAdmins.length})
+                </h3>
+                {managedAdmins.length === 0 ? (
+                  <p className="admin-empty">Loading admin list...</p>
+                ) : (
+                  <div className="admin-media-list">
+                    {managedAdmins.map((adm) => (
+                      <div key={adm.email} className="admin-media-row">
+                        <div className="admin-row-main">
+                          <p className="admin-row-title">
+                            {adm.email}{" "}
+                            {adm.isSelf && (
+                              <span className="account-badge account-badge-pod mono" style={{ marginLeft: "0.45rem" }}>
+                                You
+                              </span>
+                            )}
+                          </p>
+                          <p className="mono admin-row-sub">
+                            {adm.note ? `${adm.note} · ` : ""}
+                            {adm.source === "profile"
+                              ? "Active Account"
+                              : adm.source === "both"
+                                ? "Active Account + Email Invite"
+                                : "Invited Email (unlocks on sign-in)"}
+                          </p>
+                        </div>
+                        <div className="admin-row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-glass btn-sm"
+                            disabled={saving || adm.isSelf}
+                            title={adm.isSelf ? "You cannot remove your own active session" : `Remove admin access for ${adm.email}`}
+                            onClick={async () => {
+                              if (!session?.access_token) return;
+                              setSaving(true);
+                              try {
+                                const res = await fetch("/api/admin/admins", {
+                                  method: "DELETE",
+                                  headers: {
+                                    "Content-Type": "application/json",
+                                    Authorization: `Bearer ${session.access_token}`,
+                                  },
+                                  body: JSON.stringify({ email: adm.email }),
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (!res.ok) {
+                                  flash(false, data.error ?? "Could not remove admin.");
+                                  return;
+                                }
+                                setManagedAdmins(Array.isArray(data.admins) ? data.admins : []);
+                                flash(true, `Removed admin access for ${adm.email}.`);
+                              } finally {
+                                setSaving(false);
+                              }
+                            }}
+                          >
+                            <Trash2 size={12} /> Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
 

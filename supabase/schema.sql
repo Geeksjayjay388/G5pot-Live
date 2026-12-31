@@ -284,4 +284,63 @@ create policy "orders user insert" on public.orders
 grant update on public.profiles to authenticated;
 grant insert on public.orders to authenticated;
 
+-- Admin invitations / email-based admin promotion managed from the Admin Panel
+create table if not exists public.admin_emails (
+  email text primary key,
+  note text not null default '' check (char_length(note) <= 160),
+  added_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_emails enable row level security;
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public, auth as $$
+  select exists (
+    select 1 from public.profiles where id = auth.uid() and role = 'admin'
+  )
+  or exists (
+    select 1
+    from public.admin_emails ae
+    join auth.users u on u.id = auth.uid()
+    where lower(ae.email) = lower(coalesce(u.email, ''))
+      and u.email_confirmed_at is not null
+  );
+$$;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  invited_admin boolean;
+begin
+  select exists (
+    select 1 from public.admin_emails ae
+    where lower(ae.email) = lower(coalesce(new.email, ''))
+  ) into invited_admin;
+
+  insert into public.profiles (id, role, email, full_name)
+  values (
+    new.id,
+    case when invited_admin and new.email_confirmed_at is not null then 'admin' else 'fan' end,
+    new.email,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', '')
+  )
+  on conflict (id) do update
+    set email = excluded.email,
+        full_name = case when excluded.full_name <> '' then excluded.full_name else public.profiles.full_name end,
+        role = case
+          when invited_admin and new.email_confirmed_at is not null then 'admin'
+          else public.profiles.role
+        end;
+  return new;
+end;
+$$;
+
+drop policy if exists "admin emails admin manage" on public.admin_emails;
+create policy "admin emails admin manage" on public.admin_emails
+  for all to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+grant select, insert, delete on public.admin_emails to authenticated;
 

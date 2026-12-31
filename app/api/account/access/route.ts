@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuthenticatedCaller } from "@/lib/supabase-auth-server";
+import { isUserAdmin, requireAuthenticatedCaller } from "@/lib/supabase-auth-server";
 import { isEmailInPodList, readOrdersStore } from "@/lib/orders-store";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,11 @@ export async function GET(req: NextRequest) {
   const { user, authed } = auth.caller;
   const email = (user.email ?? "").trim().toLowerCase();
 
-  const store = await readOrdersStore();
+  const [store, isAdmin] = await Promise.all([
+    readOrdersStore(),
+    isUserAdmin(auth.caller),
+  ]);
+
   let dbPodAllowed = false;
 
   try {
@@ -44,6 +48,7 @@ export async function GET(req: NextRequest) {
           : typeof user.user_metadata?.name === "string"
             ? user.user_metadata.name
             : "",
+      isAdmin,
       canPayOnDelivery,
       orders: userOrders,
     },

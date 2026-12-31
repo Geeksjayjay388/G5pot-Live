@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Home,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CHANNELS } from "./DesktopNav";
 import { triggerBroadcastLoader } from "./BroadcastLoader";
+import { getSupabaseBrowser } from "@/lib/supabase";
 
 const TABS = [
   { label: "Home", href: "/", Icon: Home },
@@ -30,6 +31,44 @@ export default function MobileTabBar() {
   const path = usePathname();
   const router = useRouter();
   const [more, setMore] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const supabase = useMemo(() => getSupabaseBrowser(), []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const checkRole = async (token?: string) => {
+      if (!active) return;
+      if (!token) {
+        setIsAdmin(false);
+        return;
+      }
+      try {
+        const res = await fetch("/api/account/access", {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+        });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setIsAdmin(Boolean(data.isAdmin));
+        } else {
+          setIsAdmin(false);
+        }
+      } catch {
+        if (active) setIsAdmin(false);
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => void checkRole(data.session?.access_token));
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, sess) => {
+      void checkRole(sess?.access_token);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabase]);
 
   // Horizontal swipe navigation between channels (ignores inputs and scrollable containers)
   useEffect(() => {
@@ -141,20 +180,22 @@ export default function MobileTabBar() {
                 <ArrowUpRight size={16} opacity={0.55} />
               </Link>
 
-              <Link
-                href="/admin"
-                className="more-sheet-link"
-                onClick={() => {
-                  haptic();
-                  setMore(false);
-                }}
-              >
-                <span>
-                  <small>08</small>
-                  Admin Console
-                </span>
-                <ArrowUpRight size={16} opacity={0.55} />
-              </Link>
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="more-sheet-link"
+                  onClick={() => {
+                    haptic();
+                    setMore(false);
+                  }}
+                >
+                  <span>
+                    <small>08</small>
+                    Admin Panel
+                  </span>
+                  <ArrowUpRight size={16} opacity={0.55} />
+                </Link>
+              )}
             </motion.div>
           </motion.div>
         )}

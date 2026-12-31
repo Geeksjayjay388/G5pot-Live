@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Play, Pause, User as UserIcon } from "lucide-react";
+import { Play, Pause, ShieldCheck, User as UserIcon } from "lucide-react";
 import { usePlayer } from "./PlayerContext";
 import BrandLogo from "./BrandLogo";
 import { getSupabaseBrowser } from "@/lib/supabase";
@@ -24,6 +24,7 @@ export default function DesktopNav() {
   const [isLive, setIsLive] = useState(false);
   const [accountLabel, setAccountLabel] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string>("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const { current, isPlaying, togglePlay } = usePlayer();
   const supabase = useMemo(() => getSupabaseBrowser(), []);
 
@@ -55,11 +56,15 @@ export default function DesktopNav() {
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const applyUser = (u: { email?: string; user_metadata?: Record<string, unknown> } | null) => {
+    const applySession = async (
+      sess: { access_token?: string; user?: { email?: string; user_metadata?: Record<string, unknown> } } | null,
+    ) => {
       if (!active) return;
-      if (!u) {
+      const u = sess?.user ?? null;
+      if (!u || !sess?.access_token) {
         setAccountLabel(null);
         setAvatarUrl("");
+        setIsAdmin(false);
         return;
       }
       const full =
@@ -75,11 +80,27 @@ export default function DesktopNav() {
             ? u.user_metadata.picture
             : "",
       );
+
+      try {
+        const res = await fetch("/api/account/access", {
+          headers: { Authorization: `Bearer ${sess.access_token}` },
+          cache: "no-store",
+        });
+        if (!active) return;
+        if (res.ok) {
+          const data = await res.json();
+          setIsAdmin(Boolean(data.isAdmin));
+        } else {
+          setIsAdmin(false);
+        }
+      } catch {
+        if (active) setIsAdmin(false);
+      }
     };
 
-    supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null));
+    supabase.auth.getSession().then(({ data }) => void applySession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_ev, sess) => {
-      applyUser(sess?.user ?? null);
+      void applySession(sess);
     });
     return () => {
       active = false;
@@ -149,6 +170,16 @@ export default function DesktopNav() {
             >
               {statusBadge}
             </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                className={`nav-account-btn nav-admin-btn ${path === "/admin" ? "active" : ""}`}
+                aria-label="Admin Panel"
+              >
+                <ShieldCheck size={13} />
+                <span>Admin Panel</span>
+              </Link>
+            )}
             <Link
               href="/account"
               className={`nav-account-btn ${path === "/account" ? "active" : ""}`}
@@ -186,10 +217,20 @@ export default function DesktopNav() {
         <Link href="/" className="wordmark" aria-label="G5POT LIVE Home">
           <BrandLogo className="brand-logo-mobile" />
         </Link>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
           <Link href="/live" style={{ textDecoration: "none" }}>
             {statusBadge}
           </Link>
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className={`nav-account-btn nav-admin-btn ${path === "/admin" ? "active" : ""}`}
+              aria-label="Admin Panel"
+            >
+              <ShieldCheck size={13} />
+              <span>Admin</span>
+            </Link>
+          )}
           <Link href="/account" className="nav-account-btn" aria-label={accountLabel || "Sign In"}>
             {avatarUrl ? (
               <img src={avatarUrl} alt="" className="nav-account-avatar" referrerPolicy="no-referrer" />

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import { requireAdminCaller } from "@/lib/supabase-auth-server";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB ceiling
 const ALLOWED_TYPES: Record<string, string> = {
@@ -52,38 +52,8 @@ function detectExtension(bytes: Uint8Array, mime: string): string | null {
 }
 
 export async function POST(req: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) {
-    return NextResponse.json({ error: "Supabase environment not configured." }, { status: 500 });
-  }
-
-  const authHeader = req.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  }
-
-  // Verify caller session & admin role using caller's JWT with RLS
-  const authed = createClient(url, anon, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false },
-  });
-
-  const { data: userData, error: userErr } = await authed.auth.getUser(token);
-  if (userErr || !userData?.user) {
-    return NextResponse.json({ error: "Invalid session." }, { status: 401 });
-  }
-
-  const { data: profile, error: profErr } = await authed
-    .from("profiles")
-    .select("role")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
-  if (profErr || profile?.role !== "admin") {
-    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
-  }
+  const auth = await requireAdminCaller(req);
+  if (!auth.ok) return auth.res;
 
   try {
     const formData = await req.formData();

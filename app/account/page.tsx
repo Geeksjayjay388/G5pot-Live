@@ -46,6 +46,7 @@ export default function AccountPage() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const [isAdmin, setIsAdmin] = useState(false);
   const [canPayOnDelivery, setCanPayOnDelivery] = useState(false);
   const [orders, setOrders] = useState<StoredOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -59,6 +60,7 @@ export default function AccountPage() {
 
   const fetchAccountAccess = useCallback(async (activeSession: Session | null) => {
     if (!activeSession?.access_token) {
+      setIsAdmin(false);
       setCanPayOnDelivery(false);
       setOrders([]);
       return;
@@ -71,6 +73,7 @@ export default function AccountPage() {
       });
       if (res.ok) {
         const data = await res.json();
+        setIsAdmin(Boolean(data.isAdmin));
         setCanPayOnDelivery(Boolean(data.canPayOnDelivery));
         setOrders(Array.isArray(data.orders) ? data.orders : []);
       }
@@ -156,6 +159,7 @@ export default function AccountPage() {
     if (!supabase) return;
     await supabase.auth.signOut();
     setNotice(null);
+    setIsAdmin(false);
     setCanPayOnDelivery(false);
     setOrders([]);
   }
@@ -355,7 +359,12 @@ export default function AccountPage() {
             </p>
           </div>
           <div style={{ display: "flex", gap: "0.65rem", flexWrap: "wrap" }}>
-            <Link href="/shop" className="btn btn-primary btn-sm">
+            {isAdmin && (
+              <Link href="/admin" className="btn btn-primary btn-sm">
+                <ShieldCheck size={14} /> Admin Panel
+              </Link>
+            )}
+            <Link href="/shop" className={`btn btn-sm ${isAdmin ? "btn-glass" : "btn-primary"}`}>
               <ShoppingBag size={14} /> Go to Shop
             </Link>
             <button type="button" className="btn btn-glass btn-sm" onClick={handleSignOut}>
@@ -390,6 +399,23 @@ export default function AccountPage() {
               </p>
             </div>
           </div>
+
+          {isAdmin && (
+            <div className="account-privilege-box">
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
+                <span className="eyebrow">Studio Access</span>
+                <span className="account-badge account-badge-pod mono">
+                  <ShieldCheck size={12} /> Admin Panel Enabled
+                </span>
+              </div>
+              <p style={{ color: "var(--grey)", fontSize: "0.86rem", lineHeight: 1.55 }}>
+                Your account has full G5POT LIVE Admin privileges for episodes, events, shop merch, orders, and team admin invitations.
+              </p>
+              <Link href="/admin" className="btn btn-primary btn-sm" style={{ justifySelf: "start" }}>
+                Open Admin Panel <ArrowRight size={13} />
+              </Link>
+            </div>
+          )}
 
           <div className="account-privilege-box">
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>

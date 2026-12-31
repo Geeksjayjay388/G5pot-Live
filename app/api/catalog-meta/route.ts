@@ -1,45 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { readCatalogMeta, writeCatalogMeta } from "@/lib/catalog-meta";
-
-async function verifyAdmin(req: NextRequest): Promise<{ ok: true } | { ok: false; res: NextResponse }> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anon) {
-    return {
-      ok: false,
-      res: NextResponse.json({ error: "Supabase environment not configured." }, { status: 500 }),
-    };
-  }
-
-  const authHeader = req.headers.get("authorization") || "";
-  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  if (!token) {
-    return { ok: false, res: NextResponse.json({ error: "Unauthorized." }, { status: 401 }) };
-  }
-
-  const authed = createClient(url, anon, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false },
-  });
-
-  const { data: userData, error: userErr } = await authed.auth.getUser(token);
-  if (userErr || !userData?.user) {
-    return { ok: false, res: NextResponse.json({ error: "Invalid session." }, { status: 401 }) };
-  }
-
-  const { data: profile, error: profErr } = await authed
-    .from("profiles")
-    .select("role")
-    .eq("id", userData.user.id)
-    .maybeSingle();
-
-  if (profErr || profile?.role !== "admin") {
-    return { ok: false, res: NextResponse.json({ error: "Admin access required." }, { status: 403 }) };
-  }
-
-  return { ok: true };
-}
+import { requireAdminCaller } from "@/lib/supabase-auth-server";
 
 function sanitizeImageUrl(raw: unknown): string | null | undefined {
   if (raw === undefined) return undefined;
@@ -66,7 +27,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await verifyAdmin(req);
+  const auth = await requireAdminCaller(req);
   if (!auth.ok) return auth.res;
 
   try {
@@ -113,7 +74,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const auth = await verifyAdmin(req);
+  const auth = await requireAdminCaller(req);
   if (!auth.ok) return auth.res;
 
   try {
