@@ -20,6 +20,7 @@ export const CHANNELS = [
 export default function DesktopNav() {
   const path = usePathname();
   const [scrolled, setScrolled] = useState(false);
+  const [isLive, setIsLive] = useState(false);
   const { current, isPlaying, togglePlay } = usePlayer();
 
   useEffect(() => {
@@ -28,6 +29,36 @@ export default function DesktopNav() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    const poll = () => {
+      fetch("/api/live")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (mounted && typeof d?.live === "boolean") setIsLive(d.live);
+        })
+        .catch(() => {});
+    };
+    poll();
+    const id = window.setInterval(poll, 60_000);
+    return () => {
+      mounted = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  const statusBadge = isLive ? (
+    <span className="status-inline status-live">
+      <i className="status-live-dot" aria-hidden="true" />
+      On Air
+    </span>
+  ) : (
+    <span className="status-inline status-standby">
+      <i className="status-standby-ring" aria-hidden="true" />
+      Standby
+    </span>
+  );
 
   return (
     <>
@@ -72,11 +103,12 @@ export default function DesktopNav() {
           </nav>
 
           <div className="nav-right">
-            <Link href="/live" className="nav-status-link" aria-label="Broadcast status: Standby">
-              <span className="status-inline status-standby">
-                <i className="status-standby-ring" aria-hidden="true" />
-                Standby
-              </span>
+            <Link
+              href="/live"
+              className="nav-status-link"
+              aria-label={`Broadcast status: ${isLive ? "On Air" : "Standby"}`}
+            >
+              {statusBadge}
             </Link>
             {current && (
               <button
@@ -98,9 +130,8 @@ export default function DesktopNav() {
         <Link href="/" className="wordmark" aria-label="G5POT LIVE Home">
           <BrandLogo className="brand-logo-mobile" />
         </Link>
-        <Link href="/live" className="status-inline status-standby" style={{ textDecoration: "none" }}>
-          <i className="status-standby-ring" aria-hidden="true" />
-          Standby
+        <Link href="/live" style={{ textDecoration: "none" }}>
+          {statusBadge}
         </Link>
       </div>
     </>

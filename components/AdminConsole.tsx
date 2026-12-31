@@ -27,8 +27,6 @@ import {
   Pencil,
   Trash2,
   ExternalLink,
-  Users,
-  Download,
   Search,
   X,
 } from "lucide-react";
@@ -45,14 +43,25 @@ type AdminTab =
   | "products"
   | "rsvps"
   | "messages"
-  | "admins"
   | "security";
 
 interface DbEpisode {
   id: string;
   title: string;
   published_at: string | null;
+  hidden?: boolean | null;
   created_at: string;
+}
+
+interface UnifiedEpisode {
+  id: string;
+  title: string;
+  publishedAt: string | null;
+  thumbnail: string;
+  source: "youtube" | "custom" | "edited";
+  hidden: boolean;
+  inDb: boolean;
+  inYoutube: boolean;
 }
 
 interface DbEvent {
@@ -90,16 +99,6 @@ interface MessageRow {
   created_at: string;
 }
 
-interface AdminUserRow {
-  id: string;
-  email: string;
-  username: string;
-  isAlias: boolean;
-  createdAt: string;
-  lastSignInAt: string | null;
-  isSelf: boolean;
-}
-
 interface MfaFactor {
   id: string;
   friendly_name?: string;
@@ -132,6 +131,7 @@ export default function AdminConsole() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<"admin" | "fan" | "unknown">("unknown");
+  const [roleError, setRoleError] = useState<string | null>(null);
   const [mfaChallengeFactorId, setMfaChallengeFactorId] = useState<string | null>(null);
 
   // Auth form state
@@ -156,14 +156,6 @@ export default function AdminConsole() {
   const [products, setProducts] = useState<DbProduct[]>([]);
   const [rsvps, setRsvps] = useState<RsvpRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
-
-  // Admin accounts tab state
-  const [admins, setAdmins] = useState<AdminUserRow[]>([]);
-  const [adminApiReady, setAdminApiReady] = useState<boolean | null>(null);
-  const [adminApiError, setAdminApiError] = useState<string | null>(null);
-  const [newAdminUsername, setNewAdminUsername] = useState("");
-  const [newAdminPassword, setNewAdminPassword] = useState("");
-  const [showNewAdminPw, setShowNewAdminPw] = useState(false);
 
   // Filters
   const [rsvpQuery, setRsvpQuery] = useState("");
@@ -206,6 +198,7 @@ export default function AdminConsole() {
     async (activeSession: Session | null) => {
       if (!supabase || !activeSession?.user) {
         setRole("unknown");
+        setRoleError(null);
         setMfaChallengeFactorId(null);
         setFactors([]);
         return;
@@ -235,42 +228,21 @@ export default function AdminConsole() {
 
         if (error) {
           setRole("unknown");
+          setRoleError(error.message || "Could not verify admin role in Supabase.");
         } else if (profile?.role === "admin") {
           setRole("admin");
+          setRoleError(null);
         } else {
           setRole("fan");
+          setRoleError(null);
         }
-      } catch {
+      } catch (err) {
         setRole("unknown");
+        setRoleError(err instanceof Error ? err.message : "Could not reach Supabase.");
       }
     },
     [supabase],
   );
-
-  const loadAdmins = useCallback(async (accessToken: string) => {
-    try {
-      const res = await fetch("/api/admin/users", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        if (json.code === "MISSING_SERVICE_KEY") {
-          setAdminApiReady(false);
-          setAdminApiError(json.error);
-        } else {
-          setAdminApiReady(true);
-          setAdminApiError(json.error || "Could not load admins.");
-        }
-        setAdmins([]);
-        return;
-      }
-      setAdminApiReady(true);
-      setAdminApiError(null);
-      setAdmins(json.admins ?? []);
-    } catch {
-      setAdminApiError("Network error while loading admin accounts.");
-    }
-  }, []);
 
   const loadWorkspaceData = useCallback(async () => {
     if (!supabase || !session?.user) return;
@@ -282,7 +254,7 @@ export default function AdminConsole() {
         supabase.from("products").select("*").order("created_at", { ascending: false }),
         supabase.from("rsvps").select("*").order("created_at", { ascending: false }).limit(200),
         supabase.from("messages").select("*").order("created_at", { ascending: false }).limit(200),
-        fetch("/api/episodes").then((r) => (r.ok ? r.json() : { episodes: [] })).catch(() => ({ episodes: [] })),
+        fetch("/api/episodes?raw=1").then((r) => (r.ok ? r.json() : { episodes: [] })).catch(() => ({ episodes: [] })),
       ]);
 
       setEpisodes(epRes.error ? [] : ((epRes.data as DbEpisode[]) ?? []));
@@ -291,14 +263,10 @@ export default function AdminConsole() {
       setRsvps(rsRes.error ? [] : ((rsRes.data as RsvpRow[]) ?? []));
       setMessages(msRes.error ? [] : ((msRes.data as MessageRow[]) ?? []));
       setYtEpisodes(Array.isArray(ytRes?.episodes) ? ytRes.episodes.filter((e: Episode) => !e.placeholder) : []);
-
-      if (role === "admin" && session.access_token) {
-        await loadAdmins(session.access_token);
-      }
     } finally {
       setLoadingData(false);
     }
-  }, [supabase, session, role, loadAdmins]);
+  }, [supabase, session]);
 
   useEffect(() => {
     if (!supabase) {
@@ -493,11 +461,11 @@ export default function AdminConsole() {
     setShowEpForm(false);
   }
 
-  function startEditEpisode(ep: DbEpisode) {
+  function startEditEpisode(ep: { id: string; title: string; publishedAt: string | null }) {
     setEditingEpisodeId(ep.id);
     setEpVideoInput(ep.id);
     setEpTitle(ep.title);
-    setEpPublished(toDatetimeLocal(ep.published_at));
+    setEpPublished(toDatetimeLocal(ep.publishedAt));
     setShowEpForm(true);
     setTab("episodes");
   }
@@ -522,7 +490,7 @@ export default function AdminConsole() {
         flash(false, error.message);
         return;
       }
-      flash(true, editingEpisodeId ? "Episode updated." : "Episode saved.");
+      flash(true, editingEpisodeId ? "Episode updated on the live site." : "Episode published.");
       resetEpisodeForm();
       await loadWorkspaceData();
     } finally {
@@ -530,40 +498,58 @@ export default function AdminConsole() {
     }
   }
 
-  async function handleImportYtEpisode(ep: Episode) {
+  async function handleDeleteOrHideEpisode(ep: UnifiedEpisode) {
     if (!supabase) return;
     setSaving(true);
     try {
-      const { error } = await supabase.from("episodes").upsert(
-        {
-          id: ep.id,
-          title: ep.title,
-          published_at: ep.publishedAt || null,
-        },
-        { onConflict: "id" },
-      );
-      if (error) {
-        flash(false, error.message);
-        return;
+      if (ep.inYoutube) {
+        const { error } = await supabase.from("episodes").upsert(
+          {
+            id: ep.id,
+            title: ep.title,
+            published_at: ep.publishedAt || null,
+            hidden: true,
+          },
+          { onConflict: "id" },
+        );
+        if (error) {
+          if (error.message.includes("hidden")) {
+            flash(false, "Re-run the latest supabase/schema.sql in Supabase SQL Editor to enable hiding YouTube episodes.");
+          } else {
+            flash(false, error.message);
+          }
+          return;
+        }
+        setConfirmDeleteId(null);
+        flash(true, `"${ep.title}" removed from the public site. You can restore it below anytime.`);
+      } else {
+        const { error } = await supabase.from("episodes").delete().eq("id", ep.id);
+        if (error) {
+          flash(false, error.message);
+          return;
+        }
+        setConfirmDeleteId(null);
+        flash(true, "Episode deleted.");
       }
-      flash(true, `Saved "${ep.title}" to Episodes.`);
       await loadWorkspaceData();
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleDeleteEpisode(id: string) {
+  async function handleRestoreEpisode(ep: UnifiedEpisode) {
     if (!supabase) return;
     setSaving(true);
     try {
-      const { error } = await supabase.from("episodes").delete().eq("id", id);
+      const { error } = await supabase
+        .from("episodes")
+        .update({ hidden: false })
+        .eq("id", ep.id);
       if (error) {
         flash(false, error.message);
         return;
       }
-      setConfirmDeleteId(null);
-      flash(true, "Episode deleted.");
+      flash(true, `"${ep.title}" restored to the public site.`);
       await loadWorkspaceData();
     } finally {
       setSaving(false);
@@ -751,62 +737,6 @@ export default function AdminConsole() {
     setConfirmDeleteId(null);
     flash(true, "Message deleted.");
     await loadWorkspaceData();
-  }
-
-  // ===================== ADMIN TEAM CRUD =====================
-  async function handleCreateAdmin(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!session?.access_token) return;
-    setSaving(true);
-    setNotice(null);
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          username: newAdminUsername.trim(),
-          password: newAdminPassword,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        flash(false, json.error || "Could not create admin account.");
-        return;
-      }
-      setNewAdminUsername("");
-      setNewAdminPassword("");
-      flash(true, `Admin account "${json.admin.username}" created and ready to sign in.`);
-      await loadAdmins(session.access_token);
-    } catch {
-      flash(false, "Network error while creating admin.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDeleteAdmin(targetId: string) {
-    if (!session?.access_token) return;
-    setSaving(true);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/admin/users?id=${encodeURIComponent(targetId)}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        flash(false, json.error || "Could not remove admin.");
-        return;
-      }
-      setConfirmDeleteId(null);
-      flash(true, "Admin account removed.");
-      await loadAdmins(session.access_token);
-    } finally {
-      setSaving(false);
-    }
   }
 
   if (booting) {
@@ -1048,17 +978,52 @@ export default function AdminConsole() {
     user.email ||
     "Admin";
   const initials = displayHandle.slice(0, 1).toUpperCase();
-  const savedEpIds = new Set(episodes.map((e) => e.id));
-  const unsavedYt = ytEpisodes.filter((e) => !savedEpIds.has(e.id));
+  const dbEpMap = new Map(episodes.map((e) => [e.id, e]));
+  const ytEpIds = new Set(ytEpisodes.map((e) => e.id));
+  const unifiedEpisodes: UnifiedEpisode[] = [];
+
+  for (const ep of ytEpisodes) {
+    const ov = dbEpMap.get(ep.id);
+    unifiedEpisodes.push({
+      id: ep.id,
+      title: ov?.title || ep.title,
+      publishedAt: ov?.published_at || ep.publishedAt || null,
+      thumbnail: ep.thumbnail,
+      source: ov ? "edited" : "youtube",
+      hidden: Boolean(ov?.hidden),
+      inDb: Boolean(ov),
+      inYoutube: true,
+    });
+  }
+  for (const row of episodes) {
+    if (ytEpIds.has(row.id)) continue;
+    unifiedEpisodes.push({
+      id: row.id,
+      title: row.title,
+      publishedAt: row.published_at,
+      thumbnail: `https://i.ytimg.com/vi/${row.id}/hqdefault.jpg`,
+      source: "custom",
+      hidden: Boolean(row.hidden),
+      inDb: true,
+      inYoutube: false,
+    });
+  }
+  unifiedEpisodes.sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
+
+  const liveEpisodes = unifiedEpisodes.filter((e) => !e.hidden);
+  const hiddenEpisodes = unifiedEpisodes.filter((e) => e.hidden);
+  const eventTitleById = new Map(events.map((ev) => [ev.id, ev.title]));
   const verifiedFactors = factors.filter((f) => f.status === "verified");
 
   const filteredRsvps = rsvps.filter((r) => {
     const q = rsvpQuery.trim().toLowerCase();
     if (!q) return true;
+    const evTitle = (eventTitleById.get(r.event_id) ?? "").toLowerCase();
     return (
       r.name.toLowerCase().includes(q) ||
       r.email.toLowerCase().includes(q) ||
-      r.event_id.toLowerCase().includes(q)
+      r.event_id.toLowerCase().includes(q) ||
+      evTitle.includes(q)
     );
   });
 
@@ -1068,12 +1033,11 @@ export default function AdminConsole() {
 
   const tabs: { id: AdminTab; label: string; Icon: typeof LayoutDashboard; badge?: number }[] = [
     { id: "overview", label: "Overview", Icon: LayoutDashboard },
-    { id: "episodes", label: "Episodes", Icon: Tv, badge: episodes.length || ytEpisodes.length },
+    { id: "episodes", label: "Episodes", Icon: Tv, badge: liveEpisodes.length },
     { id: "events", label: "Events", Icon: Ticket, badge: events.length },
     { id: "products", label: "Shop", Icon: ShoppingBag, badge: products.length },
     { id: "rsvps", label: "RSVPs", Icon: Ticket, badge: rsvps.length },
     { id: "messages", label: "Inbox", Icon: MessageSquare, badge: messages.length },
-    { id: "admins", label: "Admins", Icon: Users, badge: admins.length || undefined },
     { id: "security", label: "Security", Icon: ShieldCheck },
   ];
 
@@ -1098,9 +1062,12 @@ export default function AdminConsole() {
           <button
             type="button"
             className="btn btn-glass btn-sm"
-            onClick={loadWorkspaceData}
+            onClick={async () => {
+              await loadRoleAndMfa(session);
+              await loadWorkspaceData();
+            }}
             disabled={loadingData}
-            title="Refresh live data"
+            title="Refresh live data and role"
           >
             <RefreshCw size={13} className={loadingData ? "spin-icon" : undefined} />
           </button>
@@ -1115,7 +1082,9 @@ export default function AdminConsole() {
         <div className="notice notice-error" style={{ display: "flex", gap: "0.6rem", alignItems: "center" }}>
           <Lock size={15} style={{ flexShrink: 0 }} />
           <span>
-            This account does not have admin permissions yet. Ask an existing administrator to grant you access.
+            {roleError
+              ? `Database permission error checking admin role: ${roleError} — re-run supabase/schema.sql in Supabase SQL Editor.`
+              : "This account does not have the admin role in Supabase yet. Have the developer enable admin access for it in the database."}
           </span>
         </div>
       )}
@@ -1184,8 +1153,8 @@ export default function AdminConsole() {
             <div className="admin-section-stack">
               <div className="admin-stat-grid">
                 {[
-                  { label: "YouTube Live", value: ytEpisodes.length, target: "episodes" as AdminTab, Icon: Tv },
-                  { label: "Saved Episodes", value: episodes.length, target: "episodes" as AdminTab, Icon: Tv },
+                  { label: "Published", value: liveEpisodes.length, target: "episodes" as AdminTab, Icon: Tv },
+                  { label: "Hidden", value: hiddenEpisodes.length, target: "episodes" as AdminTab, Icon: Tv },
                   { label: "Events", value: events.length, target: "events" as AdminTab, Icon: Ticket },
                   { label: "Shop Items", value: products.length, target: "products" as AdminTab, Icon: ShoppingBag },
                   { label: "RSVPs", value: rsvps.length, target: "rsvps" as AdminTab, Icon: Ticket },
@@ -1241,13 +1210,6 @@ export default function AdminConsole() {
                 >
                   <Plus size={14} /> Add Product
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-glass btn-sm"
-                  onClick={() => setTab("admins")}
-                >
-                  <Users size={14} /> Manage Admins
-                </button>
               </div>
 
               {/* Live YouTube Uploads Snapshot */}
@@ -1264,44 +1226,62 @@ export default function AdminConsole() {
                   </button>
                 </div>
 
-                {ytEpisodes.length === 0 ? (
-                  <p className="admin-empty">No live YouTube uploads loaded right now.</p>
+                {liveEpisodes.length === 0 ? (
+                  <p className="admin-empty">No live broadcasts available right now.</p>
                 ) : (
                   <div className="admin-media-list">
-                    {ytEpisodes.slice(0, 5).map((ep) => {
-                      const isSaved = savedEpIds.has(ep.id);
-                      return (
-                        <div key={ep.id} className="admin-media-row">
-                          <img
-                            src={ep.thumbnail}
-                            alt=""
-                            className="admin-row-thumb"
-                            referrerPolicy="no-referrer"
-                          />
-                          <div className="admin-row-main">
-                            <p className="admin-row-title">{ep.title}</p>
-                            <p className="mono admin-row-sub">
-                              {ep.publishedAt ? new Date(ep.publishedAt).toLocaleDateString("en-KE") : "—"} · {isSaved ? "Saved in DB" : "YouTube Feed"}
-                            </p>
-                          </div>
-                          <div className="admin-row-actions">
-                            {!isSaved && role === "admin" && (
+                    {liveEpisodes.slice(0, 5).map((ep) => (
+                      <div key={ep.id} className="admin-media-row">
+                        <img
+                          src={ep.thumbnail}
+                          alt=""
+                          className="admin-row-thumb"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="admin-row-main">
+                          <p className="admin-row-title">{ep.title}</p>
+                          <p className="mono admin-row-sub">
+                            {ep.publishedAt ? new Date(ep.publishedAt).toLocaleDateString("en-KE") : "—"} ·{" "}
+                            {ep.source === "custom" ? "Custom" : ep.source === "edited" ? "Edited" : "YouTube Live"}
+                          </p>
+                        </div>
+                        <div className="admin-row-actions">
+                          <Link href={`/episodes/${ep.id}`} className="btn btn-glass btn-sm">
+                            Watch
+                          </Link>
+                          {role === "admin" && (
+                            <>
                               <button
                                 type="button"
                                 className="btn btn-glass btn-sm"
-                                onClick={() => handleImportYtEpisode(ep)}
-                                disabled={saving}
+                                onClick={() => startEditEpisode(ep)}
                               >
-                                <Download size={12} /> Save
+                                <Pencil size={12} /> Edit
                               </button>
-                            )}
-                            <Link href={`/episodes/${ep.id}`} className="btn btn-glass btn-sm">
-                              Watch
-                            </Link>
-                          </div>
+                              {confirmDeleteId === ep.id ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-danger btn-sm"
+                                  onClick={() => handleDeleteOrHideEpisode(ep)}
+                                  disabled={saving}
+                                >
+                                  Confirm
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-glass btn-sm"
+                                  onClick={() => setConfirmDeleteId(ep.id)}
+                                  aria-label={`Remove ${ep.title}`}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )}
+                            </>
+                          )}
                         </div>
-                      );
-                    })}
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>
@@ -1385,21 +1365,21 @@ export default function AdminConsole() {
                 </form>
               )}
 
-              {/* Saved Database Episodes */}
+              {/* Unified All Posted Episodes */}
               <section className="glass admin-panel">
                 <p className="eyebrow" style={{ marginBottom: "0.75rem" }}>
-                  Saved In Database ({episodes.length})
+                  Published Episodes ({liveEpisodes.length})
                 </p>
-                {episodes.length === 0 ? (
+                {liveEpisodes.length === 0 ? (
                   <p className="admin-empty">
-                    No episodes saved in the database yet. Import one from YouTube below or click Add Episode.
+                    No published episodes yet. Click Add Episode above to publish one.
                   </p>
                 ) : (
                   <div className="admin-media-list">
-                    {episodes.map((ep) => (
+                    {liveEpisodes.map((ep) => (
                       <div key={ep.id} className="admin-media-row">
                         <img
-                          src={`https://i.ytimg.com/vi/${ep.id}/hqdefault.jpg`}
+                          src={ep.thumbnail}
                           alt=""
                           className="admin-row-thumb"
                           referrerPolicy="no-referrer"
@@ -1407,7 +1387,8 @@ export default function AdminConsole() {
                         <div className="admin-row-main">
                           <p className="admin-row-title">{ep.title}</p>
                           <p className="mono admin-row-sub">
-                            {ep.id} · {ep.published_at ? new Date(ep.published_at).toLocaleDateString("en-KE") : "No date"}
+                            {ep.publishedAt ? new Date(ep.publishedAt).toLocaleDateString("en-KE") : "No date"} ·{" "}
+                            {ep.source === "custom" ? "Custom" : ep.source === "edited" ? "Edited on Site" : "YouTube Live"}
                           </p>
                         </div>
                         <div className="admin-row-actions">
@@ -1416,14 +1397,18 @@ export default function AdminConsole() {
                           </Link>
                           {role === "admin" && (
                             <>
-                              <button type="button" className="btn btn-glass btn-sm" onClick={() => startEditEpisode(ep)}>
+                              <button
+                                type="button"
+                                className="btn btn-glass btn-sm"
+                                onClick={() => startEditEpisode(ep)}
+                              >
                                 <Pencil size={12} /> Edit
                               </button>
                               {confirmDeleteId === ep.id ? (
                                 <button
                                   type="button"
                                   className="btn btn-danger btn-sm"
-                                  onClick={() => handleDeleteEpisode(ep.id)}
+                                  onClick={() => handleDeleteOrHideEpisode(ep)}
                                   disabled={saving}
                                 >
                                   Confirm
@@ -1435,7 +1420,7 @@ export default function AdminConsole() {
                                   onClick={() => setConfirmDeleteId(ep.id)}
                                   aria-label={`Delete ${ep.title}`}
                                 >
-                                  <Trash2 size={12} />
+                                  <Trash2 size={12} /> Delete
                                 </button>
                               )}
                             </>
@@ -1447,17 +1432,14 @@ export default function AdminConsole() {
                 )}
               </section>
 
-              {/* Live YouTube Feed ready to import */}
-              <section className="glass admin-panel">
-                <p className="eyebrow" style={{ marginBottom: "0.75rem" }}>
-                  Live From YouTube · Ready To Import ({unsavedYt.length})
-                </p>
-                {unsavedYt.length === 0 ? (
-                  <p className="admin-empty">All current YouTube uploads are saved in your database.</p>
-                ) : (
+              {hiddenEpisodes.length > 0 && (
+                <section className="glass admin-panel">
+                  <p className="eyebrow" style={{ marginBottom: "0.75rem" }}>
+                    Hidden From Site ({hiddenEpisodes.length})
+                  </p>
                   <div className="admin-media-list">
-                    {unsavedYt.map((ep) => (
-                      <div key={ep.id} className="admin-media-row">
+                    {hiddenEpisodes.map((ep) => (
+                      <div key={ep.id} className="admin-media-row" style={{ opacity: 0.72 }}>
                         <img
                           src={ep.thumbnail}
                           alt=""
@@ -1466,30 +1448,25 @@ export default function AdminConsole() {
                         />
                         <div className="admin-row-main">
                           <p className="admin-row-title">{ep.title}</p>
-                          <p className="mono admin-row-sub">
-                            {ep.publishedAt ? new Date(ep.publishedAt).toLocaleDateString("en-KE") : "—"}
-                          </p>
+                          <p className="mono admin-row-sub">Removed from public site</p>
                         </div>
-                        <div className="admin-row-actions">
-                          <Link href={`/episodes/${ep.id}`} className="btn btn-glass btn-sm">
-                            Watch
-                          </Link>
-                          {role === "admin" && (
+                        {role === "admin" && (
+                          <div className="admin-row-actions">
                             <button
                               type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => handleImportYtEpisode(ep)}
+                              className="btn btn-glass btn-sm"
+                              onClick={() => handleRestoreEpisode(ep)}
                               disabled={saving}
                             >
-                              <Download size={12} /> Save to DB
+                              Restore
                             </button>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
-                )}
-              </section>
+                </section>
+              )}
             </div>
           )}
 
@@ -1729,7 +1706,8 @@ export default function AdminConsole() {
                         <div className="admin-row-main">
                           <p className="admin-row-title">{r.name}</p>
                           <p className="mono admin-row-sub">
-                            {r.email} · {r.event_id} · {new Date(r.created_at).toLocaleDateString("en-KE")}
+                            {r.email} · {eventTitleById.get(r.event_id) ?? r.event_id} ·{" "}
+                            {new Date(r.created_at).toLocaleDateString("en-KE")}
                           </p>
                         </div>
                         {role === "admin" && (
@@ -1805,123 +1783,6 @@ export default function AdminConsole() {
                   ))}
                 </div>
               )}
-            </div>
-          )}
-
-          {/* ===================== ADMIN TEAM ===================== */}
-          {tab === "admins" && (
-            <div className="admin-section-stack">
-              <div>
-                <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Admin Accounts</h2>
-                <p className="admin-muted">
-                  Add trusted team members by assigning a username (or email) and password. They can sign in immediately on <code>/admin</code>.
-                </p>
-              </div>
-
-              {adminApiReady === false && (
-                <div className="notice notice-error" style={{ display: "flex", gap: "0.6rem", alignItems: "flex-start" }}>
-                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>{adminApiError}</span>
-                </div>
-              )}
-
-              {role === "admin" && adminApiReady !== false && (
-                <form onSubmit={handleCreateAdmin} className="glass admin-form-card">
-                  <h3 style={{ color: "var(--white)", fontSize: "1.3rem" }}>Add New Admin</h3>
-                  <div className="admin-form-grid">
-                    <div className="field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="new-admin-user">Username or Email</label>
-                      <input
-                        id="new-admin-user"
-                        required
-                        value={newAdminUsername}
-                        onChange={(e) => setNewAdminUsername(e.target.value)}
-                        placeholder="e.g. producer or name@domain.com"
-                      />
-                    </div>
-                    <div className="field" style={{ marginBottom: 0 }}>
-                      <label htmlFor="new-admin-pass">Password (min 8 chars)</label>
-                      <div className="input-icon-wrap">
-                        <input
-                          id="new-admin-pass"
-                          type={showNewAdminPw ? "text" : "password"}
-                          required
-                          minLength={8}
-                          value={newAdminPassword}
-                          onChange={(e) => setNewAdminPassword(e.target.value)}
-                          placeholder="Assign a strong password"
-                          style={{ paddingRight: "2.7rem" }}
-                        />
-                        <button
-                          type="button"
-                          className="input-trail-btn"
-                          onClick={() => setShowNewAdminPw((v) => !v)}
-                          aria-label={showNewAdminPw ? "Hide password" : "Show password"}
-                        >
-                          {showNewAdminPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="admin-form-actions">
-                    <button type="submit" className="btn btn-primary btn-sm" disabled={saving}>
-                      {saving ? <Loader2 size={13} className="spin-icon" /> : <Plus size={14} />}
-                      Create Admin
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <section className="glass admin-panel">
-                <p className="eyebrow" style={{ marginBottom: "0.75rem" }}>
-                  Active Administrators ({admins.length})
-                </p>
-                {admins.length === 0 ? (
-                  <p className="admin-empty">
-                    {adminApiReady === false
-                      ? "Configure SUPABASE_SERVICE_ROLE_KEY on the server to view and manage admins here."
-                      : "No admin records loaded yet."}
-                  </p>
-                ) : (
-                  <div className="admin-media-list">
-                    {admins.map((a) => (
-                      <div key={a.id} className="admin-media-row">
-                        <div className="admin-row-main">
-                          <p className="admin-row-title">
-                            {a.username} {a.isSelf && <span className="eyebrow" style={{ marginLeft: "0.4rem" }}>(You)</span>}
-                          </p>
-                          <p className="mono admin-row-sub">
-                            {a.isAlias ? "Username login" : a.email} · Last sign-in:{" "}
-                            {a.lastSignInAt ? new Date(a.lastSignInAt).toLocaleDateString("en-KE") : "Never"}
-                          </p>
-                        </div>
-                        {!a.isSelf && role === "admin" && (
-                          <div className="admin-row-actions">
-                            {confirmDeleteId === a.id ? (
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                onClick={() => handleDeleteAdmin(a.id)}
-                                disabled={saving}
-                              >
-                                Confirm Remove
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="btn btn-glass btn-sm"
-                                onClick={() => setConfirmDeleteId(a.id)}
-                              >
-                                <Trash2 size={12} /> Remove
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
             </div>
           )}
 

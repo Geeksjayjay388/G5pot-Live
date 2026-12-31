@@ -1,21 +1,45 @@
 "use client";
 import { useState } from "react";
-import { CheckCircle2, Mail } from "lucide-react";
+import { CheckCircle2, Mail, AlertCircle } from "lucide-react";
 
 export default function ExclusiveWaitlist() {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setError("Please enter a valid email address.");
       return;
     }
+    setSending(true);
     setError("");
-    setSubmitted(true);
+    try {
+      const res = await fetch("/api/booking", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: "Exclusive Waitlist",
+          email: trimmed,
+          type: "Other",
+          message: "Joined the Exclusive Members Room waitlist.",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Could not join the waitlist right now.");
+        return;
+      }
+      setSubmitted(true);
+      setEmail("");
+    } catch {
+      setError("Network error — please try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   if (submitted) {
@@ -27,9 +51,9 @@ export default function ExclusiveWaitlist() {
       >
         <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
         <div>
-          <p style={{ color: "var(--white)", fontWeight: 600 }}>Interest noted locally</p>
+          <p style={{ color: "var(--white)", fontWeight: 600 }}>You&apos;re on the waitlist</p>
           <p style={{ marginTop: "0.2rem", fontSize: "0.84rem" }}>
-            Server-side waitlist persistence, verified accounts, and payment entitlements are scheduled for Phase 3.
+            We&apos;ll notify you as soon as G5POT Exclusive memberships open.
           </p>
         </div>
       </div>
@@ -49,18 +73,23 @@ export default function ExclusiveWaitlist() {
     >
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
         <Mail size={15} color="#929292" />
-        <span className="eyebrow">Phase 3 Waitlist Preview</span>
+        <span className="eyebrow">Early Access</span>
       </div>
       <h2 style={{ fontSize: "clamp(1.6rem, 3vw, 2.2rem)", color: "var(--white)" }}>
         Get Notified When Exclusive Opens
       </h2>
       <p style={{ color: "#bcb9b2", fontSize: "0.92rem", maxWidth: "58ch" }}>
-        Membership, billing, and signed video delivery are not yet live. Enter your email to preview the waitlist flow.
+        Leave your email for early invites to uncut studio sessions, live Q&amp;As, and members-only drops.
       </p>
 
       {error && (
-        <div className="notice notice-error" role="alert">
-          {error}
+        <div
+          className="notice notice-error"
+          role="alert"
+          style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+        >
+          <AlertCircle size={15} style={{ flexShrink: 0 }} />
+          <span>{error}</span>
         </div>
       )}
 
@@ -74,8 +103,8 @@ export default function ExclusiveWaitlist() {
           aria-label="Email address for exclusive waitlist"
           style={{ flex: "1 1 240px", margin: 0 }}
         />
-        <button type="submit" className="btn btn-primary">
-          Join Waitlist
+        <button type="submit" className="btn btn-primary" disabled={sending}>
+          {sending ? "Joining..." : "Join Waitlist"}
         </button>
       </div>
     </form>

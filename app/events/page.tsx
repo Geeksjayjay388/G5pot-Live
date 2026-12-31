@@ -1,43 +1,60 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Calendar, MapPin, Ticket, CheckCircle2, AlertCircle } from "lucide-react";
-import { PLACEHOLDER_EVENTS } from "@/lib/placeholders";
+import Link from "next/link";
+import {
+  Calendar,
+  MapPin,
+  Ticket,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+} from "lucide-react";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import type { G5Event } from "@/lib/types";
 import { Reveal } from "@/components/MotionPrimitives";
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<G5Event[]>(PLACEHOLDER_EVENTS);
-  const [isLiveDb, setIsLiveDb] = useState(false);
+  const [events, setEvents] = useState<G5Event[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<"upcoming" | "past" | "all">("upcoming");
   const [statusByEvent, setStatusByEvent] = useState<
-    Record<string, { ok: boolean; text: string } | undefined>
+    Record<string, { ok: boolean; text: string; ref?: string } | undefined>
   >({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
-    if (!supabase) return;
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
     let active = true;
     supabase
       .from("events")
       .select("id, title, starts_at, venue, status")
       .order("starts_at", { ascending: true, nullsFirst: false })
       .then(({ data, error }) => {
-        if (!active || error || !data || data.length === 0) return;
-        const mapped: G5Event[] = data.map((row) => ({
-          id: String(row.id),
-          title: row.title,
-          date: row.starts_at
-            ? new Date(row.starts_at).toLocaleString("en-KE", {
-                dateStyle: "medium",
-                timeStyle: "short",
-              })
-            : "Date TBA",
-          venue: row.venue || "Venue TBA",
-          status: row.status === "past" ? "past" : "upcoming",
-        }));
-        setEvents(mapped);
-        setIsLiveDb(true);
+        if (!active) return;
+        if (!error && Array.isArray(data)) {
+          const mapped: G5Event[] = data.map((row) => ({
+            id: String(row.id),
+            title: row.title,
+            date: row.starts_at
+              ? new Date(row.starts_at).toLocaleString("en-KE", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })
+              : "Date to be announced",
+            venue: row.venue || "Nairobi",
+            status: row.status === "past" ? "past" : "upcoming",
+          }));
+          setEvents(mapped);
+          if (mapped.filter((e) => e.status === "upcoming").length === 0 && mapped.length > 0) {
+            setFilter("all");
+          }
+        }
+        setLoading(false);
       });
     return () => {
       active = false;
@@ -65,7 +82,11 @@ export default function EventsPage() {
       if (res.ok) {
         setStatusByEvent((prev) => ({
           ...prev,
-          [eventId]: { ok: true, text: "RSVP received. We'll follow up with details." },
+          [eventId]: {
+            ok: true,
+            text: "You're on the guest list. We'll email event details ahead of the show.",
+            ref: typeof data.reference === "string" ? data.reference : undefined,
+          },
         }));
         form.reset();
       } else {
@@ -73,7 +94,7 @@ export default function EventsPage() {
           ...prev,
           [eventId]: {
             ok: false,
-            text: data.error ?? "Could not RSVP — check details and try again.",
+            text: data.error ?? "Could not complete your RSVP — check your details and try again.",
           },
         }));
       }
@@ -87,141 +108,265 @@ export default function EventsPage() {
     }
   }
 
+  const upcomingCount = events.filter((e) => e.status === "upcoming").length;
+  const pastCount = events.filter((e) => e.status === "past").length;
+  const visible = filter === "all" ? events : events.filter((e) => e.status === filter);
+
   return (
     <>
       <header className="page-header">
         <p className="eyebrow">03 · Tickets &amp; Live Sessions</p>
         <h1>Events</h1>
         <p className="page-lead">
-          {isLiveDb
-            ? "Upcoming passes and past live audience recordings synced directly from Admin."
-            : "Physical admission passes and live audience recordings. Event details below are marked placeholders until configured in Admin."}
+          Reserve your seat for live G5POT studio recordings, pop-up broadcasts, and audience sessions.
         </p>
       </header>
 
-      <div style={{ display: "grid", gap: "1.75rem" }}>
-        {events.map((ev, i) => {
-          const notice = statusByEvent[ev.id];
-          const isUpcoming = ev.status === "upcoming";
-          return (
-            <Reveal key={ev.id} delay={i * 0.08}>
-              <article className="ticket-card glass">
-                <div className="ticket-main">
-                  <div
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      alignItems: "center",
-                      gap: "0.65rem",
-                    }}
-                  >
-                    <Ticket size={14} color="#929292" />
-                    <span className="eyebrow">
-                      Pass {String(i + 1).padStart(2, "0")} · {ev.status} · Admit One
-                    </span>
-                  </div>
+      {events.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "0.5rem",
+            marginBottom: "1.75rem",
+          }}
+        >
+          {(
+            [
+              { id: "upcoming", label: `Upcoming (${upcomingCount})` },
+              { id: "past", label: `Past (${pastCount})` },
+              { id: "all", label: `All (${events.length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`btn btn-sm ${filter === tab.id ? "btn-primary" : "btn-glass"}`}
+              onClick={() => setFilter(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-                  <h3>{ev.title}</h3>
+      {loading ? (
+        <div
+          className="glass"
+          style={{
+            borderRadius: "var(--r-xl)",
+            padding: "3rem",
+            display: "grid",
+            placeItems: "center",
+            gap: "0.75rem",
+          }}
+        >
+          <Loader2 size={22} className="spin-icon" color="#f2f0eb" />
+          <p className="eyebrow">Loading Events</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <Reveal>
+          <article className="pass-ticket">
+            <div className="pass-main">
+              <img
+                src="/images/studio-atmosphere.jpg"
+                alt=""
+                className="pass-main-bg"
+                referrerPolicy="no-referrer"
+              />
+              <div className="pass-main-scrim" aria-hidden="true" />
 
-                  <div
-                    className="mono"
-                    style={{
-                      display: "flex",
-                      flexWrap: "wrap",
-                      gap: "0.6rem 1.4rem",
-                      fontSize: "0.8rem",
-                      color: "#c5c2bb",
-                    }}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                      <Calendar size={14} color="#929292" />
-                      {ev.date}
-                    </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                      <MapPin size={14} color="#929292" />
-                      {ev.venue}
-                    </span>
-                  </div>
+              <div className="pass-top-bar">
+                <span className="pass-badge">
+                  <i className="pass-live-dot" aria-hidden="true" />
+                  G5POT LIVE · Off Stage
+                </span>
+                <span className="pass-serial">INTERMISSION</span>
+              </div>
 
-                  <div className="ticket-visual">
-                    <span>[Event Artwork — Upload in Admin]</span>
-                  </div>
-                </div>
+              <h3 className="pass-title">
+                {filter === "past"
+                  ? "The Tape Vault Is Still Filling Up"
+                  : "No Current Event — The Mics Are Cooling Off"}
+              </h3>
 
-                <div className="ticket-stub">
-                  {isUpcoming ? (
-                    <form onSubmit={(e) => rsvp(e, ev.id)}>
-                      <p className="eyebrow" style={{ marginBottom: "1rem" }}>
-                        Reserve Admission
-                      </p>
+              <p className="mono" style={{ fontSize: "0.82rem", color: "#bdbab2", maxWidth: "54ch", lineHeight: 1.65 }}>
+                {filter === "past"
+                  ? "No completed live audience passes are archived here yet. Check back after our next room."
+                  : "No live room on the board right now. While we set up the next night, catch the latest unfiltered broadcasts on demand."}
+              </p>
+            </div>
 
-                      {notice && (
-                        <div
-                          className={`notice ${notice.ok ? "notice-ok" : "notice-error"}`}
-                          role="status"
-                          style={{
-                            marginBottom: "1rem",
-                            display: "flex",
-                            alignItems: "flex-start",
-                            gap: "0.5rem",
-                            padding: "0.75rem 0.9rem",
-                            fontSize: "0.8rem",
-                          }}
-                        >
-                          {notice.ok ? (
-                            <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                          ) : (
-                            <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
-                          )}
-                          <span>{notice.text}</span>
-                        </div>
-                      )}
+            <div className="pass-stub">
+              <div className="pass-stub-head">
+                <span className="pass-stamp">Standby</span>
+                <Ticket size={18} color="#0b0b0b" />
+              </div>
 
-                      <div className="field">
-                        <label htmlFor={`rsvp-name-${ev.id}`}>Full Name</label>
-                        <input
-                          id={`rsvp-name-${ev.id}`}
-                          name="name"
-                          required
-                          maxLength={100}
-                          placeholder="Your name"
-                        />
-                      </div>
+              <div style={{ display: "grid", gap: "0.3rem" }}>
+                <span className="eyebrow">Door Status</span>
+                <h4>No Active RSVP</h4>
+              </div>
 
-                      <div className="field">
-                        <label htmlFor={`rsvp-email-${ev.id}`}>Email</label>
-                        <input
-                          id={`rsvp-email-${ev.id}`}
-                          name="email"
-                          type="email"
-                          required
-                          placeholder="you@example.com"
-                        />
-                      </div>
+              <Link href="/episodes" className="btn btn-primary btn-sm" style={{ width: "100%" }}>
+                Watch Broadcasts <ArrowRight size={13} />
+              </Link>
 
-                      <button
-                        type="submit"
-                        className="btn btn-primary"
-                        style={{ width: "100%" }}
-                        disabled={submittingId === ev.id}
-                      >
-                        {submittingId === ev.id ? "Sending..." : "RSVP / Ticket"}
-                      </button>
-                    </form>
-                  ) : (
-                    <div style={{ display: "grid", gap: "0.5rem" }}>
-                      <p className="eyebrow">Archived Event</p>
-                      <p style={{ color: "var(--grey)", fontSize: "0.9rem" }}>
-                        This broadcast session has concluded. Check upcoming passes above.
-                      </p>
+              <div className="pass-barcode" aria-hidden="true" />
+            </div>
+          </article>
+        </Reveal>
+      ) : (
+        <div style={{ display: "grid", gap: "1.85rem" }}>
+          {visible.map((ev, i) => {
+            const notice = statusByEvent[ev.id];
+            const isUpcoming = ev.status === "upcoming";
+            return (
+              <Reveal key={ev.id} delay={i * 0.06}>
+                <article className="pass-ticket">
+                  <div className="pass-main">
+                    <img
+                      src="/images/studio-atmosphere.jpg"
+                      alt=""
+                      className="pass-main-bg"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="pass-main-scrim" aria-hidden="true" />
+
+                    <div className="pass-top-bar">
+                      <span className="pass-badge">
+                        <i className="pass-live-dot" aria-hidden="true" />
+                        G5POT LIVE · {isUpcoming ? "Live Session" : "Archived Pass"}
+                      </span>
+                      <span className="pass-serial">
+                        NO. G5-{String(i + 1).padStart(3, "0")}
+                      </span>
                     </div>
-                  )}
-                </div>
-              </article>
-            </Reveal>
-          );
-        })}
-      </div>
+
+                    <h3 className="pass-title">{ev.title}</h3>
+
+                    <div className="pass-meta-grid">
+                      <div className="pass-meta-item">
+                        <span className="pass-meta-label">
+                          <Calendar size={12} /> Date &amp; Time
+                        </span>
+                        <span className="pass-meta-value">{ev.date}</span>
+                      </div>
+                      <div className="pass-meta-item">
+                        <span className="pass-meta-label">
+                          <MapPin size={12} /> Venue
+                        </span>
+                        <span className="pass-meta-value">{ev.venue}</span>
+                      </div>
+                      <div className="pass-meta-item">
+                        <span className="pass-meta-label">
+                          <Ticket size={12} /> Entry
+                        </span>
+                        <span className="pass-meta-value">
+                          {isUpcoming ? "RSVP Guest List" : "Closed"}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pass-stub">
+                    {isUpcoming ? (
+                      <form onSubmit={(e) => rsvp(e, ev.id)} style={{ display: "grid", gap: "0.85rem" }}>
+                        <div className="pass-stub-head">
+                          <span className="pass-stamp">Admit One</span>
+                          <Ticket size={18} color="#0b0b0b" />
+                        </div>
+
+                        {notice && (
+                          <div
+                            className={`notice ${notice.ok ? "notice-ok" : "notice-error"}`}
+                            role="status"
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: "0.5rem",
+                              padding: "0.7rem 0.85rem",
+                              fontSize: "0.78rem",
+                            }}
+                          >
+                            {notice.ok ? (
+                              <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                            ) : (
+                              <AlertCircle size={15} style={{ flexShrink: 0, marginTop: 2 }} />
+                            )}
+                            <div>
+                              <span>{notice.text}</span>
+                              {notice.ref && (
+                                <p className="mono" style={{ marginTop: "0.3rem", fontSize: "0.7rem", fontWeight: 700 }}>
+                                  Pass Ref: {notice.ref}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor={`rsvp-name-${ev.id}`}>Full Name</label>
+                          <input
+                            id={`rsvp-name-${ev.id}`}
+                            name="name"
+                            required
+                            maxLength={100}
+                            placeholder="Your full name"
+                          />
+                        </div>
+
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor={`rsvp-email-${ev.id}`}>Email</label>
+                          <input
+                            id={`rsvp-email-${ev.id}`}
+                            name="email"
+                            type="email"
+                            required
+                            placeholder="you@example.com"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="btn btn-primary btn-sm"
+                          style={{ width: "100%" }}
+                          disabled={submittingId === ev.id}
+                        >
+                          {submittingId === ev.id ? "Reserving..." : "Confirm RSVP"}
+                        </button>
+
+                        <div className="pass-barcode" aria-hidden="true" />
+                      </form>
+                    ) : (
+                      <>
+                        <div className="pass-stub-head">
+                          <span className="pass-stamp">Ended</span>
+                          <Ticket size={18} color="#0b0b0b" />
+                        </div>
+
+                        <div style={{ display: "grid", gap: "0.45rem" }}>
+                          <span className="eyebrow">Archived Event</span>
+                          <h4>Session Ended</h4>
+                          <p style={{ color: "#4b4942", fontSize: "0.86rem", lineHeight: 1.55 }}>
+                            This broadcast session has concluded. Watch replays on the archive.
+                          </p>
+                        </div>
+
+                        <Link href="/episodes" className="btn btn-glass btn-sm" style={{ width: "100%" }}>
+                          Watch Replays <ArrowRight size={13} />
+                        </Link>
+
+                        <div className="pass-barcode" aria-hidden="true" />
+                      </>
+                    )}
+                  </div>
+                </article>
+              </Reveal>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }

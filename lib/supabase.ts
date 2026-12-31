@@ -18,3 +18,16 @@ export function getSupabaseServer(): SupabaseClient | null {
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
 }
+
+/**
+ * Server client for public write-only forms (RSVPs, bookings, chat).
+ * Uses service role when configured, otherwise falls back to anon key (governed by write-only RLS policies).
+ */
+export function getSupabaseServerPublic(): SupabaseClient | null {
+  const service = getSupabaseServer();
+  if (service) return service;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anon) return null;
+  return createClient(url, anon, { auth: { persistSession: false } });
+}

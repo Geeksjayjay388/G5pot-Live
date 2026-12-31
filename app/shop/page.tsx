@@ -10,7 +10,7 @@ import {
   Printer,
   RotateCcw,
 } from "lucide-react";
-import { PLACEHOLDER_PRODUCTS } from "@/lib/placeholders";
+import { matchProductImage } from "@/lib/placeholders";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import type { CartItem, Product } from "@/lib/types";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
@@ -33,8 +33,8 @@ function generateReceiptNo() {
 }
 
 export default function ShopPage() {
-  const [products, setProducts] = useState<Product[]>(PLACEHOLDER_PRODUCTS);
-  const [isLiveDb, setIsLiveDb] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [sizes, setSizes] = useState<Record<string, string>>({});
   const [addedId, setAddedId] = useState<string | null>(null);
@@ -48,7 +48,10 @@ export default function ShopPage() {
 
   useEffect(() => {
     const supabase = getSupabaseBrowser();
-    if (!supabase) return;
+    if (!supabase) {
+      setLoadingProducts(false);
+      return;
+    }
     let active = true;
     supabase
       .from("products")
@@ -56,15 +59,18 @@ export default function ShopPage() {
       .eq("active", true)
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
-        if (!active || error || !data || data.length === 0) return;
-        const mapped: Product[] = data.map((row) => ({
-          id: String(row.id),
-          name: row.name,
-          priceKes: Number(row.price_kes) || 0,
-          sizes: Array.isArray(row.sizes) && row.sizes.length > 0 ? row.sizes : ["One Size"],
-        }));
-        setProducts(mapped);
-        setIsLiveDb(true);
+        if (!active) return;
+        if (!error && Array.isArray(data)) {
+          const mapped: Product[] = data.map((row) => ({
+            id: String(row.id),
+            name: row.name,
+            priceKes: Number(row.price_kes) || 0,
+            sizes: Array.isArray(row.sizes) && row.sizes.length > 0 ? row.sizes : ["One Size"],
+            image: matchProductImage(row.name),
+          }));
+          setProducts(mapped);
+        }
+        setLoadingProducts(false);
       });
     return () => {
       active = false;
@@ -139,89 +145,117 @@ export default function ShopPage() {
         <p className="eyebrow">06 · G5POT Editions</p>
         <h1>Shop</h1>
         <p className="page-lead">
-          {isLiveDb
-            ? "No account or login required. Live catalog synced from Admin—select pieces, enter your phone number for guest checkout, and generate an itemized order receipt."
-            : "No account or login required. Select your pieces, enter your phone number for guest checkout, and generate an itemized order receipt. Prices below are placeholders pending Phase 2 payment launch."}
+          No account or login required. Select your pieces, enter your phone number, and generate an itemized order summary to share or print.
         </p>
       </header>
 
       <div className="no-print">
-        <StaggerGroup className="grid-3">
-          {products.map((p) => {
-            const selectedSize = sizes[p.id] ?? p.sizes[0];
-            const justAdded = addedId === p.id;
-            return (
-              <StaggerItem key={p.id}>
-                <article className="product-card glass">
-                  <div className="product-media">
-                    {p.image ? (
+        {loadingProducts ? (
+          <div className="grid-3" aria-hidden="true">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="product-card paper-card" style={{ minHeight: 360 }}>
+                <div className="ep-skel-block" style={{ aspectRatio: "4 / 3" }} />
+                <div style={{ padding: "1.35rem", display: "grid", gap: "0.75rem" }}>
+                  <div className="ep-skel-line" style={{ width: "45%" }} />
+                  <div className="ep-skel-line" style={{ width: "80%", height: 22 }} />
+                  <div className="ep-skel-line" style={{ width: "55%" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : products.length === 0 ? (
+          <Reveal>
+            <div
+              className="paper-card"
+              style={{
+                borderRadius: "var(--r-xl)",
+                padding: "clamp(2rem, 4vw, 3rem)",
+                display: "grid",
+                gap: "0.65rem",
+                textAlign: "center",
+                placeItems: "center",
+              }}
+            >
+              <ShoppingBag size={28} color="#0b0b0b" />
+              <span className="eyebrow">Official Merch Drop</span>
+              <h2 style={{ fontSize: "clamp(1.8rem, 3.6vw, 2.6rem)" }}>
+                Fresh Pieces Dropping Soon
+              </h2>
+              <p style={{ color: "#4b4942", maxWidth: "48ch", fontSize: "0.95rem" }}>
+                Real G5POT apparel drops will appear here as soon as they go live in Admin.
+              </p>
+            </div>
+          </Reveal>
+        ) : (
+          <StaggerGroup className="grid-3">
+            {products.map((p) => {
+              const selectedSize = sizes[p.id] ?? p.sizes[0];
+              const justAdded = addedId === p.id;
+              return (
+                <StaggerItem key={p.id}>
+                  <article className="product-card paper-card">
+                    <div className="product-media">
                       <img
-                        src={p.image}
+                        src={p.image || matchProductImage(p.name)}
                         alt={p.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
                         className="product-img"
                       />
-                    ) : (
-                      <div className="tape-thumb-empty">Product Photo Pending</div>
-                    )}
-                  </div>
-
-                  <div className="product-body">
-                    <div>
-                      <span className="eyebrow">Placeholder · Price TBA</span>
-                      <h3 style={{ marginTop: "0.3rem" }}>
-                        {p.name.replace("[PLACEHOLDER] ", "")}
-                      </h3>
-                      <p
-                        className="mono"
-                        style={{ fontSize: "0.9rem", color: "#cbc8c0", marginTop: "0.25rem" }}
-                      >
-                        KES {p.priceKes.toLocaleString()}
-                      </p>
                     </div>
 
-                    <div>
-                      <p className="eyebrow" style={{ marginBottom: "0.5rem" }}>
-                        Size
-                      </p>
-                      <div className="size-row" role="group" aria-label={`Sizes for ${p.name}`}>
-                        {p.sizes.map((s) => (
-                          <button
-                            key={s}
-                            type="button"
-                            className={`size-btn ${selectedSize === s ? "active" : ""}`}
-                            onClick={() => setSizes({ ...sizes, [p.id]: s })}
-                            aria-pressed={selectedSize === s}
-                          >
-                            {s}
-                          </button>
-                        ))}
+                    <div className="product-body">
+                      <div className="product-head-row">
+                        <span className="eyebrow">G5POT Apparel</span>
+                        <span className="product-price-pill">
+                          {p.priceKes > 0 ? `KES ${p.priceKes.toLocaleString()}` : "TBA"}
+                        </span>
                       </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      className={`btn ${justAdded ? "btn-glass" : "btn-primary"}`}
-                      onClick={() => add(p.id)}
-                      style={{ width: "100%", marginTop: "auto" }}
-                    >
-                      {justAdded ? (
-                        <>
-                          <Check size={14} /> Added
-                        </>
-                      ) : (
-                        <>
-                          <ShoppingBag size={14} /> Add to Cart
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </article>
-              </StaggerItem>
-            );
-          })}
-        </StaggerGroup>
+                      <h3>{p.name}</h3>
+
+                      <div>
+                        <p className="eyebrow" style={{ marginBottom: "0.5rem" }}>
+                          Select Size
+                        </p>
+                        <div className="size-row" role="group" aria-label={`Sizes for ${p.name}`}>
+                          {p.sizes.map((s) => (
+                            <button
+                              key={s}
+                              type="button"
+                              className={`size-btn ${selectedSize === s ? "active" : ""}`}
+                              onClick={() => setSizes({ ...sizes, [p.id]: s })}
+                              aria-pressed={selectedSize === s}
+                            >
+                              {s}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        className={`btn ${justAdded ? "btn-glass" : "btn-primary"}`}
+                        onClick={() => add(p.id)}
+                        style={{ width: "100%", marginTop: "auto" }}
+                      >
+                        {justAdded ? (
+                          <>
+                            <Check size={14} /> Added to Cart
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag size={14} /> Add to Cart
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </article>
+                </StaggerItem>
+              );
+            })}
+          </StaggerGroup>
+        )}
       </div>
 
       {/* Printable Order Receipt OR Guest Cart & Checkout */}
@@ -240,7 +274,7 @@ export default function ShopPage() {
                 </p>
               </div>
               <span className="receipt-stamp mono">
-                Unpaid Preview · Phase 2
+                Order Summary · Unpaid
               </span>
             </div>
 
@@ -276,9 +310,7 @@ export default function ShopPage() {
               {receipt.items.map((item) => (
                 <div key={`${item.productId}-${item.size}`} className="receipt-row">
                   <span>
-                    <strong style={{ color: "var(--white)" }}>
-                      {item.name.replace("[PLACEHOLDER] ", "")}
-                    </strong>{" "}
+                    <strong style={{ color: "var(--white)" }}>{item.name}</strong>{" "}
                     <span className="mono" style={{ color: "var(--grey)", fontSize: "0.76rem" }}>
                       ({item.size})
                     </span>
@@ -299,7 +331,7 @@ export default function ShopPage() {
             </div>
 
             <p className="notice no-print">
-              This is a local guest checkout preview receipt—no payment has been charged yet. Once the M-Pesa &amp; card aggregator webhook is connected in Phase 2, receipts will be server-signed and verified against the database.
+              Order summary saved for print or PDF — no payment has been charged online yet. Share your receipt reference with G5POT LIVE to confirm delivery and payment.
             </p>
 
             <div className="no-print" style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
@@ -357,9 +389,7 @@ export default function ShopPage() {
                   {cart.map((i) => (
                     <div key={`${i.productId}-${i.size}`} className="cart-item-row">
                       <div style={{ minWidth: 0 }}>
-                        <p style={{ color: "var(--white)", fontWeight: 600 }}>
-                          {i.name.replace("[PLACEHOLDER] ", "")}
-                        </p>
+                        <p style={{ color: "var(--white)", fontWeight: 600 }}>{i.name}</p>
                         <p className="mono" style={{ fontSize: "0.74rem", color: "var(--grey)" }}>
                           Size {i.size} · KES {(i.qty * i.priceKes).toLocaleString()}
                         </p>
@@ -467,16 +497,16 @@ export default function ShopPage() {
                   >
                     <button type="submit" className="btn btn-primary">
                       <Receipt size={14} />
-                      Generate Preview Receipt
+                      Generate Order Summary
                     </button>
-                    <span className="eyebrow">M-Pesa + Card Live in Phase 2</span>
+                    <span className="eyebrow">Direct Delivery Confirmation</span>
                   </div>
                 </form>
               </>
             )}
 
             <p className="notice">
-              Security guarantee: prices are always re-validated server-side at checkout; browser totals are never trusted. No card details are stored on this platform.
+              Generate a printable order summary with no account required. Confirm payment and delivery directly with G5POT LIVE.
             </p>
           </aside>
         </Reveal>

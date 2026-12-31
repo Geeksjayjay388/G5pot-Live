@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "framer-motion";
 import { Play, ArrowRight, Radio } from "lucide-react";
+import YouTubeIcon from "./YouTubeIcon";
 import { MagneticWrap } from "./MotionPrimitives";
 
 const EASE_BROADCAST = [0.22, 1, 0.36, 1] as const;
@@ -16,7 +17,7 @@ const BASE_HEIGHTS = Array.from({ length: BAR_COUNT }, (_, i) => {
   return Math.max(0.14, bell * ripple * 0.88);
 });
 
-export default function BroadcastHero({ episodeCount }: { episodeCount: number }) {
+export default function BroadcastHero() {
   const heroRef = useRef<HTMLElement>(null);
   const prefersReduced = useReducedMotion();
 
@@ -192,29 +193,20 @@ export default function BroadcastHero({ episodeCount }: { episodeCount: number }
             </Link>
           </motion.div>
 
-          {/* Subtle Glass Broadcast Status Panel */}
-          <motion.div
-            className="hero-console-strip glass"
-            initial={{ opacity: 0, y: 18 }}
+          {/* Direct YouTube Channel Link */}
+          <motion.a
+            href="https://www.youtube.com/@hhthepriest"
+            target="_blank"
+            rel="noreferrer"
+            className="hero-yt-link"
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.75, delay: 0.82, ease: EASE_BROADCAST }}
+            transition={{ duration: 0.7, delay: 0.8, ease: EASE_BROADCAST }}
+            aria-label="Visit @hhthepriest on YouTube"
           >
-            <div className="hero-console-item">
-              <Radio size={13} />
-              <span>Feed</span>
-              <strong>@hhthepriest</strong>
-            </div>
-            <span className="hero-sep" aria-hidden="true">·</span>
-            <div className="hero-console-item">
-              <span>Archive</span>
-              <strong>{episodeCount} {episodeCount === 1 ? "Episode" : "Episodes"}</strong>
-            </div>
-            <span className="hero-sep" aria-hidden="true">·</span>
-            <div className="hero-console-item">
-              <span>Stream</span>
-              <strong>Offline</strong>
-            </div>
-          </motion.div>
+            <YouTubeIcon size={20} />
+            <span>@hhthepriest</span>
+          </motion.a>
         </div>
 
         {/* Right: 3D-Inspired Monochrome Studio Microphone + Reactive Waveform */}

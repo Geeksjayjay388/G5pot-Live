@@ -1,25 +1,44 @@
-import { Lock, ShieldCheck } from "lucide-react";
+import { Lock, Radio, Sparkles, Clock } from "lucide-react";
 import ExclusiveWaitlist from "@/components/ExclusiveWaitlist";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
 
 export const metadata = { title: "Exclusive — G5POT LIVE" };
 
-const PREVIEW_SLOTS = [1, 2, 3];
+const SESSIONS = [
+  {
+    code: "01",
+    title: "Uncut Studio Sessions",
+    summary: "Full-length unedited studio tapes and post-show conversations reserved for members.",
+    Icon: Radio,
+  },
+  {
+    code: "02",
+    title: "Early Broadcast Drops",
+    summary: "Stream selected episodes and visual cuts before they release on public channels.",
+    Icon: Clock,
+  },
+  {
+    code: "03",
+    title: "Live Q&A Archives",
+    summary: "Behind-the-scenes clips, guest Q&As, and private audience moments from G5POT events.",
+    Icon: Sparkles,
+  },
+];
 
 export default function ExclusivePage() {
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">04 · Locked Room</p>
+        <p className="eyebrow">04 · Members Room</p>
         <h1>Exclusive</h1>
         <p className="page-lead">
-          Members-only broadcasts, uncut sessions, and archive drops. Access control and payment processing are not yet wired.
+          Members-only broadcasts, uncut studio sessions, and private archive drops. Join the waitlist to get first access when memberships open.
         </p>
       </header>
 
       <StaggerGroup className="grid-3">
-        {PREVIEW_SLOTS.map((n) => (
-          <StaggerItem key={n}>
+        {SESSIONS.map(({ code, title, summary, Icon }) => (
+          <StaggerItem key={code}>
             <article className="locked-card glass">
               <img
                 src="/images/studio-atmosphere.jpg"
@@ -30,20 +49,18 @@ export default function ExclusivePage() {
               <div className="locked-overlay">
                 <div style={{ display: "flex", alignItems: "center", gap: "0.45rem" }}>
                   <Lock size={13} color="#929292" />
-                  <span className="eyebrow">Locked Preview · 0{n}</span>
+                  <span className="eyebrow">Members · {code}</span>
                 </div>
-                <h3>[PLACEHOLDER] Exclusive Session {n}</h3>
-                <p style={{ color: "#bcb9b2", fontSize: "0.88rem" }}>
-                  Sign up, verify entitlement, then stream. [PLACEHOLDER price]
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Icon size={16} color="#cbc8c0" />
+                  <h3>{title}</h3>
+                </div>
+                <p style={{ color: "#bcb9b2", fontSize: "0.88rem", lineHeight: 1.55 }}>
+                  {summary}
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-glass btn-sm"
-                  disabled
-                  style={{ width: "fit-content", marginTop: "0.25rem" }}
-                >
-                  Available in Phase 3
-                </button>
+                <span className="eyebrow" style={{ marginTop: "0.35rem", opacity: 0.78 }}>
+                  Opening Soon
+                </span>
               </div>
             </article>
           </StaggerItem>
@@ -55,23 +72,6 @@ export default function ExclusivePage() {
           <ExclusiveWaitlist />
         </Reveal>
       </section>
-
-      <Reveal delay={0.08}>
-        <div
-          className="notice"
-          style={{
-            marginTop: "1.5rem",
-            display: "flex",
-            alignItems: "flex-start",
-            gap: "0.7rem",
-          }}
-        >
-          <ShieldCheck size={17} style={{ flexShrink: 0, marginTop: 2 }} />
-          <span>
-            Architecture requirement: payments via aggregator (M-Pesa + card, no direct Daraja initially), confirmed server-side with idempotent webhooks. Paid video served exclusively via short-lived signed streaming links — never hide-only in the browser. See <code>docs/SECURITY.md</code>.
-          </span>
-        </div>
-      </Reveal>
     </>
   );
 }

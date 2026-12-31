@@ -73,7 +73,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <Link href="/" aria-label="G5POT LIVE Home">
                   <BrandLogo className="brand-logo-footer" />
                 </Link>
-                <p style={{ marginTop: "0.45rem" }}>[PLACEHOLDER footer details — configure in Admin]</p>
+                <p style={{ marginTop: "0.45rem" }}>
+                  Unfiltered conversations. Real culture. Listen · Watch · Be Part.
+                </p>
               </div>
               <div className="footer-links">
                 <Link href="/episodes">Episodes</Link>

@@ -1,6 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Radio, Send, Clock, MessageSquare, AlertCircle, Play } from "lucide-react";
+import Link from "next/link";
+import {
+  Send,
+  Clock,
+  MessageSquare,
+  AlertCircle,
+  Play,
+  ArrowRight,
+  ExternalLink,
+  RefreshCw,
+} from "lucide-react";
+import YouTubeIcon from "@/components/YouTubeIcon";
 import { SCHEDULE } from "@/lib/placeholders";
 import { Reveal } from "@/components/MotionPrimitives";
 
@@ -10,15 +21,63 @@ interface ChatMsg {
   at: string;
 }
 
+interface LiveState {
+  live: boolean;
+  videoId: string | null;
+  title: string | null;
+  url: string;
+  handle: string;
+}
+
 export default function LivePage() {
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [msgText, setMsgText] = useState("");
+  const [checkingLive, setCheckingLive] = useState(true);
+  const [liveState, setLiveState] = useState<LiveState>({
+    live: false,
+    videoId: null,
+    title: null,
+    url: "https://www.youtube.com/@hhthepriest",
+    handle: "@hhthepriest",
+  });
   const logRef = useRef<HTMLDivElement>(null);
 
-  // Honest broadcast state: stream URL is not configured yet in this environment.
-  const isStreamLive = false;
+  async function checkLive() {
+    setCheckingLive(true);
+    try {
+      const res = await fetch("/api/live");
+      if (res.ok) {
+        const data = await res.json();
+        setLiveState({
+          live: Boolean(data.live),
+          videoId: data.videoId ?? null,
+          title: data.title ?? null,
+          url: data.url || "https://www.youtube.com/@hhthepriest",
+          handle: data.handle || "@hhthepriest",
+        });
+      }
+    } catch {
+      // Keep previous live state silently
+    } finally {
+      setCheckingLive(false);
+    }
+  }
+
+  useEffect(() => {
+    void checkLive();
+    const id = window.setInterval(() => void checkLive(), 60_000);
+
+    fetch("/api/chat")
+      .then((r) => (r.ok ? r.json() : { messages: [] }))
+      .then((d) => {
+        if (Array.isArray(d?.messages)) setMsgs(d.messages);
+      })
+      .catch(() => {});
+
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (logRef.current) {
@@ -57,99 +116,146 @@ export default function LivePage() {
   return (
     <>
       <header className="page-header">
-        <p className="eyebrow">05 · Radio Control Room</p>
+        <p className="eyebrow">05 · Live Broadcast</p>
         <h1>Live</h1>
         <p className="page-lead">
-          Studio stream deck, weekly programme guide, and moderated listener chat.
+          Auto-detects YouTube livestreams from{" "}
+          <a
+            href={liveState.url}
+            target="_blank"
+            rel="noreferrer"
+            style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", textDecoration: "underline", textUnderlineOffset: "3px" }}
+          >
+            <YouTubeIcon size={16} />
+            {liveState.handle}
+          </a>{" "}
+          with listener chat beside the stream.
         </p>
       </header>
 
-      {/* Broadcast Console Deck */}
+      {/* Auto-Embedded YouTube Live Player OR Sleek Standby Console */}
       <Reveal>
-        <section className="console-hero glass" aria-label="Broadcast deck">
-          <img
-            src="/images/studio-atmosphere.jpg"
-            alt="G5POT broadcasting console"
-            className="console-hero-img"
-            referrerPolicy="no-referrer"
-          />
-          <div className="console-hero-scrim" aria-hidden="true" />
-          <div className="console-hero-content">
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "1rem",
-              }}
-            >
-              <span
-                className={`status-inline ${isStreamLive ? "status-live" : "status-standby"}`}
-                style={{ fontSize: "0.82rem" }}
-              >
-                {isStreamLive ? (
-                  <>
-                    <i className="status-live-dot" aria-hidden="true" />
-                    On Air
-                  </>
-                ) : (
-                  <>
-                    <i className="status-standby-ring" aria-hidden="true" />
-                    Offline · Broadcast Standby
-                  </>
-                )}
-              </span>
+        {liveState.live && liveState.videoId ? (
+          <section className="glass live-onair-shell" aria-label="Live YouTube broadcast">
+            <div className="live-onair-bar">
+              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+                <span className="status-inline status-live" style={{ fontSize: "0.8rem" }}>
+                  <i className="status-live-dot" aria-hidden="true" />
+                  On Air · Live Now
+                </span>
+                <h2 style={{ fontSize: "clamp(1.2rem, 2.2vw, 1.65rem)", color: "var(--white)" }}>
+                  {liveState.title || "G5POT LIVE Broadcast"}
+                </h2>
+              </div>
 
-              <span className="eyebrow">
-                {isStreamLive ? "Active Stream" : "Next Show · Time TBA"}
-              </span>
+              <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+                <a
+                  href={liveState.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn-glass btn-sm"
+                >
+                  YouTube <ExternalLink size={13} />
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  onClick={checkLive}
+                  disabled={checkingLive}
+                  aria-label="Refresh live status"
+                >
+                  <RefreshCw size={13} className={checkingLive ? "spin-icon" : undefined} />
+                </button>
+              </div>
             </div>
 
-            <h2 style={{ fontSize: "clamp(1.9rem, 4.2vw, 3.1rem)", color: "var(--white)" }}>
-              {SCHEDULE[0]?.show ?? "Studio Broadcast"}
-            </h2>
-
-            {/* Frequency Visualizer (calm standby motion when offline) */}
-            <div
-              className={`console-waveform ${isStreamLive ? "active" : ""}`}
-              aria-hidden="true"
-            >
-              {Array.from({ length: 48 }).map((_, i) => {
-                const isAccent = i % 7 === 3 || (i >= 18 && i <= 26 && i % 2 === 0);
-                return (
-                  <span
-                    key={i}
-                    className={isAccent ? "console-wave-accent" : undefined}
-                    style={{
-                      animationDelay: `${(i % 16) * 110}ms`,
-                    }}
-                  />
-                );
-              })}
+            <div className="live-embed-wrap">
+              <iframe
+                src={`https://www.youtube.com/embed/${liveState.videoId}?autoplay=1&rel=0&modestbranding=1`}
+                title={liveState.title || "G5POT LIVE Stream"}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
             </div>
-
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1rem" }}>
-              <button type="button" className="btn btn-primary" disabled={!isStreamLive}>
-                <Play size={14} fill="currentColor" />
-                {isStreamLive ? "Listen Live" : "Stream Offline"}
-              </button>
-              <span
-                className="mono"
+          </section>
+        ) : (
+          <section className="console-hero glass" aria-label="Broadcast deck">
+            <img
+              src="/images/studio-atmosphere.jpg"
+              alt="G5POT broadcasting console"
+              className="console-hero-img"
+              referrerPolicy="no-referrer"
+            />
+            <div className="console-hero-scrim" aria-hidden="true" />
+            <div className="console-hero-content">
+              <div
                 style={{
-                  fontSize: "0.72rem",
-                  color: "var(--grey)",
-                  display: "inline-flex",
+                  display: "flex",
+                  flexWrap: "wrap",
                   alignItems: "center",
-                  gap: "0.4rem",
+                  justifyContent: "space-between",
+                  gap: "1rem",
                 }}
               >
-                <Radio size={13} />
-                Configure <code>RADIO_STREAM_URL</code> to enable live audio
-              </span>
+                <span
+                  className="status-inline status-standby"
+                  style={{ fontSize: "0.82rem" }}
+                >
+                  <i className="status-standby-ring" aria-hidden="true" />
+                  Offline · Waiting For Next Live Stream
+                </span>
+
+                <button
+                  type="button"
+                  className="btn btn-glass btn-sm"
+                  onClick={checkLive}
+                  disabled={checkingLive}
+                >
+                  <RefreshCw size={12} className={checkingLive ? "spin-icon" : undefined} />
+                  {checkingLive ? "Checking..." : "Check Status"}
+                </button>
+              </div>
+
+              <h2 style={{ fontSize: "clamp(1.9rem, 4.2vw, 3.1rem)", color: "var(--white)" }}>
+                Not Live Right Now
+              </h2>
+
+              <p style={{ color: "#cbc8c0", maxWidth: "56ch", fontSize: "0.95rem" }}>
+                As soon as {liveState.handle} goes live on YouTube, this deck automatically switches to the live video stream. Meanwhile, catch recent broadcasts or drop a note in chat below.
+              </p>
+
+              <div className="console-waveform" aria-hidden="true">
+                {Array.from({ length: 48 }).map((_, i) => {
+                  const isAccent = i % 7 === 3 || (i >= 18 && i <= 26 && i % 2 === 0);
+                  return (
+                    <span
+                      key={i}
+                      className={isAccent ? "console-wave-accent" : undefined}
+                      style={{ animationDelay: `${(i % 16) * 110}ms` }}
+                    />
+                  );
+                })}
+              </div>
+
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1rem" }}>
+                <Link href="/episodes" className="btn btn-primary">
+                  <Play size={14} fill="currentColor" />
+                  Watch Latest Broadcasts
+                </Link>
+                <a
+                  href={liveState.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hero-yt-link"
+                >
+                  <YouTubeIcon size={19} />
+                  <span>{liveState.handle}</span>
+                  <ArrowRight size={13} />
+                </a>
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </Reveal>
 
       {/* Schedule + Studio Chat */}
@@ -170,19 +276,15 @@ export default function LivePage() {
 
             <div className="guide-panel glass">
               <div className="guide-header">
-                <span>Day / Time</span>
+                <span>Day</span>
                 <span>Programme</span>
-                <span style={{ textAlign: "right" }}>Status</span>
+                <span style={{ textAlign: "right" }}>Format</span>
               </div>
               {SCHEDULE.map((s) => (
                 <div key={s.day} className="guide-row">
-                  <span className="guide-day">
-                    {s.day}
-                    <br />
-                    <span style={{ opacity: 0.72 }}>{s.time}</span>
-                  </span>
+                  <span className="guide-day">{s.day}</span>
                   <span className="guide-show">{s.show}</span>
-                  <span className="guide-status">Upcoming</span>
+                  <span className="guide-status">YouTube Live</span>
                 </div>
               ))}
             </div>
@@ -204,7 +306,7 @@ export default function LivePage() {
                 <MessageSquare size={16} color="#929292" />
                 <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Studio Chat</h2>
               </div>
-              <span className="eyebrow">Slow Mode</span>
+              <span className="eyebrow">Live Feed</span>
             </div>
 
             <div className="chat-panel glass">
@@ -301,7 +403,7 @@ export default function LivePage() {
               </form>
 
               <p className="mono" style={{ fontSize: "0.66rem", color: "var(--grey)" }}>
-                Moderated server-side: 1 message / 5s slow mode · links blocked.
+                Keep it respectful · links are not allowed in chat.
               </p>
             </div>
           </section>

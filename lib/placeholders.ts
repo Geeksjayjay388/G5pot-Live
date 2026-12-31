@@ -1,34 +1,37 @@
 import type { Episode, G5Event, Product } from "./types";
 
-/** Marked placeholders only — replace in Admin / Supabase. Invent no content. */
-export const PLACEHOLDER_EPISODES: Episode[] = [
-  "Tea Teas Tuesday live",
-  "Super Sato live",
-  "Tbt Thursday live",
-].map((title, i) => ({
-  id: `placeholder-${i}`,
-  title: `${title} [placeholder — live import pending]`,
-  publishedAt: "",
-  thumbnail: "",
-  url: "https://youtube.com/@hhthepriest",
-  placeholder: true,
-}));
-
-export const PLACEHOLDER_EVENTS: G5Event[] = [
-  { id: "evt-placeholder-1", title: "[PLACEHOLDER] Next live show", date: "TBA", venue: "[PLACEHOLDER venue]", status: "upcoming", placeholder: true },
-  { id: "evt-placeholder-2", title: "[PLACEHOLDER] Past show", date: "TBA", venue: "[PLACEHOLDER venue]", status: "past", placeholder: true },
-];
-
-export const PLACEHOLDER_PRODUCTS: Product[] = [
-  { id: "prod-placeholder-1", name: "[PLACEHOLDER] G5POT Tee", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-tee.jpg", placeholder: true },
-  { id: "prod-placeholder-2", name: "[PLACEHOLDER] G5POT Hoodie", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-hoodie.jpg", placeholder: true },
-  { id: "prod-placeholder-3", name: "[PLACEHOLDER] G5POT Cap", priceKes: 0, sizes: ["One size"], image: "/images/merch-cap.jpg", placeholder: true },
-];
-
+/** Weekly G5POT LIVE broadcast lineup (no unverified clock times or placeholder tags). */
 export const SCHEDULE = [
-  { day: "Monday", show: "Man Day Monday", time: "[PLACEHOLDER time]" },
-  { day: "Tuesday", show: "Tea Teas Tuesday", time: "[PLACEHOLDER time]" },
-  { day: "Thursday", show: "Tbt Thursday", time: "[PLACEHOLDER time]" },
-  { day: "Friday", show: "Furahiday", time: "[PLACEHOLDER time]" },
-  { day: "Saturday", show: "Super Sato", time: "[PLACEHOLDER time]" },
+  { day: "Monday", show: "Man Day Monday", time: "Weekly Broadcast" },
+  { day: "Tuesday", show: "Tea Teas Tuesday", time: "Weekly Broadcast" },
+  { day: "Thursday", show: "Tbt Thursday", time: "Weekly Broadcast" },
+  { day: "Friday", show: "Furahiday", time: "Weekly Broadcast" },
+  { day: "Saturday", show: "Super Sato", time: "Weekly Broadcast" },
 ];
+
+/** Default studio edition imagery matched cleanly against live product names. */
+export function matchProductImage(name: string): string {
+  const n = name.toLowerCase();
+  if (n.includes("hoodie") || n.includes("sweat") || n.includes("pullover") || n.includes("jacket")) {
+    return "/images/merch-hoodie.jpg";
+  }
+  if (n.includes("cap") || n.includes("hat") || n.includes("beanie")) {
+    return "/images/merch-cap.jpg";
+  }
+  if (n.includes("tee") || n.includes("shirt") || n.includes("top")) {
+    return "/images/merch-tee.jpg";
+  }
+  return "/images/studio-atmosphere.jpg";
+}
+
+/** Studio core merch shown until products are added in Admin. */
+export const FEATURED_EDITIONS: Product[] = [
+  { id: "edition-tee", name: "G5POT Studio Tee", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-tee.jpg" },
+  { id: "edition-hoodie", name: "G5POT Heavyweight Hoodie", priceKes: 0, sizes: ["S", "M", "L", "XL"], image: "/images/merch-hoodie.jpg" },
+  { id: "edition-cap", name: "G5POT Broadcast Cap", priceKes: 0, sizes: ["One Size"], image: "/images/merch-cap.jpg" },
+];
+
+/** Kept empty so pages never display fake placeholder episodes or events. */
+export const PLACEHOLDER_EPISODES: Episode[] = [];
+export const PLACEHOLDER_EVENTS: G5Event[] = [];
+export const PLACEHOLDER_PRODUCTS: Product[] = FEATURED_EDITIONS;

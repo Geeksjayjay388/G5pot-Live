@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
-import { Send, CheckCircle2, AlertCircle, ExternalLink, Mic2 } from "lucide-react";
+import Link from "next/link";
+import { Send, CheckCircle2, AlertCircle, ExternalLink, Radio, Calendar, ArrowRight } from "lucide-react";
+import { SCHEDULE } from "@/lib/placeholders";
 import { Reveal } from "@/components/MotionPrimitives";
 
 export default function AboutPage() {
@@ -27,12 +29,12 @@ export default function AboutPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setNotice({ ok: true, text: "Message received. We'll be in touch." });
+        setNotice({ ok: true, text: "Inquiry received. Our studio team will follow up shortly." });
         form.reset();
       } else {
         setNotice({
           ok: false,
-          text: data.error ?? "Could not send — check details and try again.",
+          text: data.error ?? "Could not send — check your details and try again.",
         });
       }
     } catch {
@@ -48,7 +50,7 @@ export default function AboutPage() {
         <p className="eyebrow">07 · About &amp; Bookings</p>
         <h1>About</h1>
         <p className="page-lead">
-          The station story, host profiles, and direct booking inquiries for G5POT LIVE.
+          Listen. Watch. Be Part. Unfiltered broadcast conversations, weekly live shows, and direct booking inquiries for G5POT LIVE.
         </p>
       </header>
 
@@ -56,7 +58,7 @@ export default function AboutPage() {
       <Reveal>
         <section className="editorial-split">
           <div
-            className="glass"
+            className="paper-card"
             style={{
               padding: "clamp(1.6rem, 3.5vw, 2.75rem)",
               borderRadius: "var(--r-xl)",
@@ -66,22 +68,25 @@ export default function AboutPage() {
               gap: "1rem",
             }}
           >
-            <p className="eyebrow">The Story</p>
-            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3rem)", color: "var(--white)" }}>
+            <p className="eyebrow">The Station</p>
+            <h2 style={{ fontSize: "clamp(2rem, 4vw, 3rem)" }}>
               Unfiltered Conversations. Real Culture.
             </h2>
-            <p style={{ color: "#c2bfb8", maxWidth: "56ch", lineHeight: 1.75 }}>
-              [PLACEHOLDER brand story — configure the full G5POT LIVE origin, mission, and editorial voice in Admin.]
+            <p style={{ color: "#3d3b35", maxWidth: "56ch", lineHeight: 1.75 }}>
+              G5POT LIVE is an independent digital broadcast platform bringing raw discussion, culture, comedy, and community together across weekly livestreamed shows. Catch every broadcast live or on demand through our archive and YouTube channel.
             </p>
-            <div style={{ paddingTop: "0.75rem" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1rem", paddingTop: "0.75rem", alignItems: "center" }}>
               <a
                 href="https://youtube.com/@hhthepriest"
                 target="_blank"
                 rel="noreferrer"
-                className="section-link"
+                className="btn btn-primary btn-sm"
               >
                 YouTube @hhthepriest <ExternalLink size={13} />
               </a>
+              <Link href="/episodes" className="section-link">
+                Browse Archive <ArrowRight size={13} />
+              </Link>
             </div>
           </div>
 
@@ -95,53 +100,43 @@ export default function AboutPage() {
         </section>
       </Reveal>
 
-      {/* Host Profiles (strictly marked placeholders — zero invented people) */}
+      {/* Real Weekly Show Lineup */}
       <section className="section">
         <Reveal>
           <div className="section-head">
             <div>
-              <p className="eyebrow">Behind the Microphones</p>
-              <h2 style={{ marginTop: "0.35rem" }}>Hosts</h2>
+              <p className="eyebrow">On The Mic</p>
+              <h2 style={{ marginTop: "0.35rem" }}>Broadcast Lineup</h2>
             </div>
-            <span className="eyebrow">Configure in Admin</span>
+            <Link href="/live" className="section-link">
+              Live Console <ArrowRight size={14} />
+            </Link>
           </div>
         </Reveal>
 
-        <div className="grid-2">
-          {[1, 2].map((n) => (
-            <Reveal key={n} delay={n * 0.06}>
+        <div className="grid-3">
+          {SCHEDULE.map((slot, i) => (
+            <Reveal key={slot.day} delay={i * 0.05}>
               <article
                 className="glass"
                 style={{
                   borderRadius: "var(--r-lg)",
-                  padding: "1.6rem",
+                  padding: "1.4rem 1.5rem",
                   display: "grid",
-                  gap: "1rem",
+                  gap: "0.55rem",
+                  height: "100%",
                 }}
               >
-                <div
-                  style={{
-                    aspectRatio: "16 / 9",
-                    borderRadius: "var(--r-md)",
-                    border: "1px solid var(--line)",
-                    background: "linear-gradient(145deg, #171717, #0c0c0c)",
-                    display: "grid",
-                    placeItems: "center",
-                    color: "var(--grey)",
-                    gap: "0.45rem",
-                  }}
-                >
-                  <Mic2 size={24} opacity={0.45} />
-                  <span className="eyebrow">[PLACEHOLDER Host Photo {n}]</span>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <span className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
+                    <Calendar size={12} /> {slot.day}
+                  </span>
+                  <Radio size={14} color="#929292" />
                 </div>
-                <div>
-                  <h3 style={{ fontSize: "1.65rem", color: "var(--white)" }}>
-                    [PLACEHOLDER Host {n}]
-                  </h3>
-                  <p style={{ color: "var(--grey)", fontSize: "0.9rem", marginTop: "0.35rem" }}>
-                    [PLACEHOLDER biography — add verified host profile details in Admin.]
-                  </p>
-                </div>
+                <h3 style={{ fontSize: "1.45rem", color: "var(--white)" }}>{slot.show}</h3>
+                <p style={{ color: "var(--grey)", fontSize: "0.86rem" }}>
+                  Streamed live on G5POT LIVE &amp; @hhthepriest.
+                </p>
               </article>
             </Reveal>
           ))}
@@ -242,7 +237,7 @@ export default function AboutPage() {
                 <Send size={14} />
                 {sending ? "Sending..." : "Send Inquiry"}
               </button>
-              <span className="eyebrow">Rate-limited · Server-validated</span>
+              <span className="eyebrow">Direct Studio Inbox</span>
             </div>
           </form>
         </Reveal>

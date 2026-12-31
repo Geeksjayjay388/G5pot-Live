@@ -162,3 +162,51 @@ create policy "rsvps admin delete" on public.rsvps for delete using (public.is_a
 
 drop policy if exists "messages admin delete" on public.messages;
 create policy "messages admin delete" on public.messages for delete using (public.is_admin());
+
+-- Table & function privileges required by PostgREST / Supabase Data API.
+-- Row Level Security policies above still strictly enforce who can read or write each row.
+grant usage on schema public to anon, authenticated;
+
+grant select on public.episodes, public.events, public.products, public.chat_messages to anon;
+
+grant select on
+  public.profiles,
+  public.episodes,
+  public.events,
+  public.products,
+  public.chat_messages,
+  public.rsvps,
+  public.messages,
+  public.orders,
+  public.entitlements,
+  public.audit_logs
+to authenticated;
+
+grant insert, update, delete on public.episodes, public.events, public.products to authenticated;
+grant delete on public.rsvps, public.messages to authenticated;
+
+grant execute on function public.is_admin() to anon, authenticated;
+
+-- Allow hiding/deleting YouTube RSS episodes from the public site via Admin.
+alter table public.episodes add column if not exists hidden boolean not null default false;
+
+-- Public submission policies (write-only; reads remain strictly admin-only or public chat).
+-- Inputs are also validated and rate-limited by Next.js API routes (/api/rsvp, /api/booking, /api/chat).
+drop policy if exists "rsvps public insert" on public.rsvps;
+create policy "rsvps public insert" on public.rsvps
+  for insert to anon, authenticated
+  with check (char_length(trim(name)) between 1 and 100 and char_length(trim(email)) between 3 and 254 and char_length(trim(event_id)) between 1 and 100);
+
+drop policy if exists "messages public insert" on public.messages;
+create policy "messages public insert" on public.messages
+  for insert to anon, authenticated
+  with check (char_length(trim(name)) between 1 and 100 and char_length(trim(email)) between 3 and 254 and char_length(trim(message)) between 1 and 2000 and type in ('Booking', 'Sponsorship', 'Other'));
+
+drop policy if exists "chat public insert" on public.chat_messages;
+create policy "chat public insert" on public.chat_messages
+  for insert to anon, authenticated
+  with check (char_length(trim(name)) between 1 and 40 and char_length(trim(text)) between 1 and 280);
+
+grant insert on public.rsvps, public.messages, public.chat_messages to anon, authenticated;
+
+

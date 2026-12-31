@@ -1,7 +1,7 @@
 import { getEpisodes } from "@/lib/youtube";
 import EpisodesArchive from "@/components/EpisodesArchive";
 
-export const revalidate = 3600;
+export const revalidate = 60;
 export const metadata = { title: "Episodes — G5POT LIVE" };
 
 export default async function EpisodesPage() {
