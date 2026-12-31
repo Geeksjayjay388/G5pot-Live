@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Play, Pause } from "lucide-react";
+import { Play, Pause, User as UserIcon } from "lucide-react";
 import { usePlayer } from "./PlayerContext";
 import BrandLogo from "./BrandLogo";
+import { getSupabaseBrowser } from "@/lib/supabase";
 
 export const CHANNELS = [
   { n: "01", label: "Home", href: "/" },
@@ -21,7 +22,10 @@ export default function DesktopNav() {
   const path = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [isLive, setIsLive] = useState(false);
+  const [accountLabel, setAccountLabel] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string>("");
   const { current, isPlaying, togglePlay } = usePlayer();
+  const supabase = useMemo(() => getSupabaseBrowser(), []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -47,6 +51,41 @@ export default function DesktopNav() {
       window.clearInterval(id);
     };
   }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const applyUser = (u: { email?: string; user_metadata?: Record<string, unknown> } | null) => {
+      if (!active) return;
+      if (!u) {
+        setAccountLabel(null);
+        setAvatarUrl("");
+        return;
+      }
+      const full =
+        (typeof u.user_metadata?.full_name === "string" && u.user_metadata.full_name) ||
+        (typeof u.user_metadata?.name === "string" && u.user_metadata.name) ||
+        u.email?.split("@")[0] ||
+        "Account";
+      setAccountLabel(full.split(" ")[0]);
+      setAvatarUrl(
+        typeof u.user_metadata?.avatar_url === "string"
+          ? u.user_metadata.avatar_url
+          : typeof u.user_metadata?.picture === "string"
+            ? u.user_metadata.picture
+            : "",
+      );
+    };
+
+    supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null));
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, sess) => {
+      applyUser(sess?.user ?? null);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabase]);
 
   const statusBadge = isLive ? (
     <span className="status-inline status-live">
@@ -110,6 +149,23 @@ export default function DesktopNav() {
             >
               {statusBadge}
             </Link>
+            <Link
+              href="/account"
+              className={`nav-account-btn ${path === "/account" ? "active" : ""}`}
+              aria-label={accountLabel ? `Account (${accountLabel})` : "Sign In"}
+            >
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt=""
+                  className="nav-account-avatar"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <UserIcon size={13} />
+              )}
+              <span>{accountLabel ?? "Sign In"}</span>
+            </Link>
             {current && (
               <button
                 type="button"
@@ -130,9 +186,19 @@ export default function DesktopNav() {
         <Link href="/" className="wordmark" aria-label="G5POT LIVE Home">
           <BrandLogo className="brand-logo-mobile" />
         </Link>
-        <Link href="/live" style={{ textDecoration: "none" }}>
-          {statusBadge}
-        </Link>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+          <Link href="/live" style={{ textDecoration: "none" }}>
+            {statusBadge}
+          </Link>
+          <Link href="/account" className="nav-account-btn" aria-label={accountLabel || "Sign In"}>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="" className="nav-account-avatar" referrerPolicy="no-referrer" />
+            ) : (
+              <UserIcon size={13} />
+            )}
+            <span>{accountLabel ?? "Sign In"}</span>
+          </Link>
+        </div>
       </div>
     </>
   );

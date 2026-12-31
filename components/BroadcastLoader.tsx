@@ -15,6 +15,8 @@ const CHANNEL_MAP: Record<string, { n: string; label: string }> = {
   "/shop/receipt": { n: "06", label: "Order Receipt" },
   "/about": { n: "07", label: "About" },
   "/admin": { n: "08", label: "Admin" },
+  "/account": { n: "··", label: "Account" },
+  "/auth/callback": { n: "··", label: "Google Auth" },
 };
 
 const LOADER_EVENT = "g5pot:navigate";

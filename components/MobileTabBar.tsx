@@ -127,6 +127,21 @@ export default function MobileTabBar() {
               ))}
 
               <Link
+                href="/account"
+                className="more-sheet-link"
+                onClick={() => {
+                  haptic();
+                  setMore(false);
+                }}
+              >
+                <span>
+                  <small>00</small>
+                  Account / Google Sign-In
+                </span>
+                <ArrowUpRight size={16} opacity={0.55} />
+              </Link>
+
+              <Link
                 href="/admin"
                 className="more-sheet-link"
                 onClick={() => {

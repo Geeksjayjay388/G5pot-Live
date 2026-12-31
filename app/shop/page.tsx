@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -15,20 +15,26 @@ import {
   ArrowRight,
   Truck,
   Image as ImageIcon,
+  Lock,
+  ShieldCheck,
+  CreditCard,
+  Loader2,
+  User as UserIcon,
 } from "lucide-react";
+import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import {
   CART_STORAGE_KEY,
-  generateReceiptNo,
   savePendingReceipt,
 } from "@/lib/order-receipt";
-import type { PrintableOrderReceipt } from "@/lib/receipt-pdf";
-import type { CartItem, Product } from "@/lib/types";
+import type { CartItem, PaymentMethod, Product } from "@/lib/types";
 import { Reveal, StaggerGroup, StaggerItem } from "@/components/MotionPrimitives";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 
 export default function ShopPage() {
   const router = useRouter();
   const prefersReduced = useReducedMotion();
+  const supabase = useMemo(() => getSupabaseBrowser(), []);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
@@ -38,12 +44,75 @@ export default function ShopPage() {
   const [addedId, setAddedId] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
 
-  // Guest checkout (zero account/login required)
+  // Authenticated customer & payment rules
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [canPayOnDelivery, setCanPayOnDelivery] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("payment_first");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+
+  // Checkout details
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [deliveryNote, setDeliveryNote] = useState("");
   const [checkoutError, setCheckoutError] = useState("");
+
+  const syncAccountAccess = useCallback(async (activeSession: Session | null) => {
+    if (!activeSession?.access_token) {
+      setCanPayOnDelivery(false);
+      setPaymentMethod("payment_first");
+      return;
+    }
+
+    const metaName =
+      (typeof activeSession.user?.user_metadata?.full_name === "string" &&
+        activeSession.user.user_metadata.full_name) ||
+      (typeof activeSession.user?.user_metadata?.name === "string" &&
+        activeSession.user.user_metadata.name) ||
+      "";
+    const userMail = activeSession.user?.email ?? "";
+    if (metaName) setCustomerName((prev) => prev || metaName);
+    if (userMail) setEmail((prev) => prev || userMail);
+
+    try {
+      const res = await fetch("/api/account/access", {
+        headers: { Authorization: `Bearer ${activeSession.access_token}` },
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const allowed = Boolean(data.canPayOnDelivery);
+        setCanPayOnDelivery(allowed);
+        if (!allowed) setPaymentMethod("payment_first");
+      }
+    } catch {
+      setCanPayOnDelivery(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthReady(true);
+      return;
+    }
+    let mounted = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!mounted) return;
+      setSession(data.session);
+      setAuthReady(true);
+      void syncAccountAccess(data.session);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_ev, nextSess) => {
+      setSession(nextSess);
+      void syncAccountAccess(nextSess);
+    });
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [supabase, syncAccountAccess]);
 
   // Hydrate persisted cart + open drawer if ?bag=1
   useEffect(() => {
@@ -229,8 +298,12 @@ export default function ShopPage() {
     setCart([]);
   }
 
-  function completeOrder(e: React.FormEvent<HTMLFormElement>) {
+  async function completeOrder(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!session?.access_token) {
+      setCheckoutError("Please sign in with Google or email before placing your order.");
+      return;
+    }
     if (cart.length === 0) {
       setCheckoutError("Add at least one item before completing your order.");
       return;
@@ -245,24 +318,58 @@ export default function ShopPage() {
       setCheckoutError("Enter a valid phone / M-Pesa number for your receipt.");
       return;
     }
+    const effectiveMethod: PaymentMethod =
+      paymentMethod === "pay_on_delivery" && canPayOnDelivery
+        ? "pay_on_delivery"
+        : "payment_first";
+
+    const cleanRef = paymentReference.trim().toUpperCase();
+    if (effectiveMethod === "payment_first" && cleanRef.length < 4) {
+      setCheckoutError(
+        "Payment First is required: enter your M-Pesa / transfer confirmation code (min 4 characters).",
+      );
+      return;
+    }
 
     setCheckoutError("");
-    const totalKes = cart.reduce((s, i) => s + i.qty * i.priceKes, 0);
-    const nextReceipt: PrintableOrderReceipt = {
-      receiptNo: generateReceiptNo(),
-      createdAt: new Date().toISOString(),
-      customerName: cleanName,
-      phone: cleanPhone,
-      email: email.trim(),
-      deliveryNote: deliveryNote.trim(),
-      items: [...cart],
-      totalKes,
-    };
+    setSubmittingOrder(true);
+    try {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          customerName: cleanName,
+          phone: cleanPhone,
+          email: email.trim(),
+          deliveryNote: deliveryNote.trim(),
+          paymentMethod: effectiveMethod,
+          paymentReference: cleanRef,
+          items: cart.map((i) => ({
+            productId: i.productId,
+            size: i.size,
+            qty: i.qty,
+          })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.receipt) {
+        setCheckoutError(data.error ?? "Could not complete your order. Please try again.");
+        return;
+      }
 
-    savePendingReceipt(nextReceipt);
-    setCartOpen(false);
-    setCart([]);
-    router.push("/shop/receipt");
+      savePendingReceipt(data.receipt);
+      setCartOpen(false);
+      setCart([]);
+      setPaymentReference("");
+      router.push("/shop/receipt");
+    } catch {
+      setCheckoutError("Network error — could not submit order. Please try again.");
+    } finally {
+      setSubmittingOrder(false);
+    }
   }
 
   const totalCount = cart.reduce((s, i) => s + i.qty, 0);
@@ -276,7 +383,7 @@ export default function ShopPage() {
             <p className="eyebrow">06 · G5POT Editions</p>
             <h1>Shop</h1>
             <p className="page-lead">
-              No login required. Pick your pieces, review your bag, and receive an official itemized order receipt ready to share or print.
+              Sign in with Google or email to place an order. Standard accounts complete Payment First; Pay on Delivery is enabled for approved accounts.
             </p>
           </div>
 
@@ -477,7 +584,7 @@ export default function ShopPage() {
 
                 {cart.length === 0 ? (
                   <p style={{ color: "var(--grey)", fontSize: "0.92rem" }}>
-                    Your bag is empty. Pick a size on any item above and tap Add to Cart — no login required.
+                    Your bag is empty. Pick a size on any item above and tap Add to Cart.
                   </p>
                 ) : (
                   <>
@@ -562,71 +669,177 @@ export default function ShopPage() {
                       </AnimatePresence>
                     </div>
 
-                    <form onSubmit={completeOrder} className="cart-checkout-form">
-                      <p className="eyebrow">Guest Checkout · Receipt Details (No Login)</p>
+                    {!authReady ? (
+                      <div style={{ padding: "1rem 0", color: "var(--grey)", fontSize: "0.9rem" }}>
+                        Checking account session...
+                      </div>
+                    ) : !session ? (
+                      <div className="checkout-auth-gate">
+                        <div>
+                          <p className="eyebrow">Account Required · Step 1</p>
+                          <h3 style={{ fontSize: "1.45rem", color: "var(--white)", marginTop: "0.25rem" }}>
+                            Sign In to Complete Your Order
+                          </h3>
+                          <p style={{ color: "var(--grey)", fontSize: "0.88rem", marginTop: "0.3rem", lineHeight: 1.55 }}>
+                            Sign in with Google or email so we can verify your payment rule (Payment First, or Pay on Delivery for approved accounts) and attach receipts to your account.
+                          </p>
+                        </div>
 
-                      {checkoutError && (
-                        <div className="notice notice-error" role="alert">
-                          {checkoutError}
-                        </div>
-                      )}
+                        {checkoutError && (
+                          <div className="notice notice-error" role="alert">
+                            {checkoutError}
+                          </div>
+                        )}
 
-                      <div className="grid-2" style={{ gap: "0.75rem" }}>
-                        <div className="field" style={{ marginBottom: 0 }}>
-                          <label htmlFor="chk-name">Full Name</label>
-                          <input
-                            id="chk-name"
-                            required
-                            maxLength={100}
-                            value={customerName}
-                            onChange={(e) => setCustomerName(e.target.value)}
-                            placeholder="Your full name"
+                        <div className="checkout-auth-actions">
+                          <GoogleSignInButton
+                            nextPath="/shop?bag=1"
+                            onError={(msg) => setCheckoutError(msg)}
                           />
-                        </div>
-                        <div className="field" style={{ marginBottom: 0 }}>
-                          <label htmlFor="chk-phone">Phone / M-Pesa Number</label>
-                          <input
-                            id="chk-phone"
-                            type="tel"
-                            required
-                            maxLength={24}
-                            value={phone}
-                            onChange={(e) => setPhone(e.target.value)}
-                            placeholder="07XX XXX XXX"
-                          />
-                        </div>
-                        <div className="field" style={{ marginBottom: 0 }}>
-                          <label htmlFor="chk-email">Email (Optional)</label>
-                          <input
-                            id="chk-email"
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="For receipt copy"
-                          />
-                        </div>
-                        <div className="field" style={{ marginBottom: 0 }}>
-                          <label htmlFor="chk-note">Delivery Location / Note (Optional)</label>
-                          <input
-                            id="chk-note"
-                            maxLength={140}
-                            value={deliveryNote}
-                            onChange={(e) => setDeliveryNote(e.target.value)}
-                            placeholder="Estate, pickup, or delivery note"
-                          />
+                          <Link href="/account?next=/shop?bag=1" className="btn btn-glass" style={{ minHeight: 48 }}>
+                            <UserIcon size={14} />
+                            Use Email / Password
+                          </Link>
                         </div>
                       </div>
+                    ) : (
+                      <form onSubmit={completeOrder} className="cart-checkout-form">
+                        <div className="checkout-user-strip">
+                          <span className="mono" style={{ fontSize: "0.76rem", color: "var(--off)" }}>
+                            Signed in: <strong>{session.user.email}</strong>
+                          </span>
+                          <Link href="/account" className="section-link" style={{ fontSize: "0.74rem" }}>
+                            Account
+                          </Link>
+                        </div>
 
-                      <div className="cart-submit-row">
-                        <button type="submit" className="btn btn-primary">
-                          <Receipt size={14} />
-                          Complete Order &amp; Get Receipt
-                        </button>
-                        <span className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                          <Truck size={13} /> Direct Studio Delivery Confirmation
-                        </span>
-                      </div>
-                    </form>
+                        {checkoutError && (
+                          <div className="notice notice-error" role="alert">
+                            {checkoutError}
+                          </div>
+                        )}
+
+                        {/* Payment Rule Selection */}
+                        <div style={{ display: "grid", gap: "0.6rem" }}>
+                          <p className="eyebrow">Payment Option</p>
+                          <div className="payment-method-grid">
+                            <button
+                              type="button"
+                              className={`payment-method-card ${paymentMethod === "payment_first" ? "active" : ""}`}
+                              onClick={() => setPaymentMethod("payment_first")}
+                            >
+                              <div className="payment-method-head">
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontWeight: 700 }}>
+                                  <CreditCard size={15} /> Payment First
+                                </span>
+                                <span className="payment-tag mono">Required</span>
+                              </div>
+                              <p>Pay via M-Pesa / transfer first and enter your confirmation code below.</p>
+                            </button>
+
+                            {canPayOnDelivery ? (
+                              <button
+                                type="button"
+                                className={`payment-method-card ${paymentMethod === "pay_on_delivery" ? "active" : ""}`}
+                                onClick={() => setPaymentMethod("pay_on_delivery")}
+                              >
+                                <div className="payment-method-head">
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontWeight: 700 }}>
+                                    <Truck size={15} /> Pay on Delivery
+                                  </span>
+                                  <span className="payment-tag payment-tag-approved mono">
+                                    <ShieldCheck size={11} /> Approved
+                                  </span>
+                                </div>
+                                <p>Enabled for your trusted account. Pay cash or M-Pesa when your order arrives.</p>
+                              </button>
+                            ) : (
+                              <div className="payment-method-card is-locked" aria-disabled="true">
+                                <div className="payment-method-head">
+                                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontWeight: 700 }}>
+                                    <Lock size={14} /> Pay on Delivery
+                                  </span>
+                                  <span className="payment-tag mono">Restricted</span>
+                                </div>
+                                <p>Only enabled for specific studio-approved accounts. Standard orders require Payment First.</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {paymentMethod === "payment_first" && (
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="chk-payref">
+                              M-Pesa / Payment Transaction Code (Required)
+                            </label>
+                            <input
+                              id="chk-payref"
+                              required
+                              maxLength={40}
+                              value={paymentReference}
+                              onChange={(e) => setPaymentReference(e.target.value)}
+                              placeholder="Enter M-Pesa code (e.g. UBH8X4K29P)"
+                            />
+                          </div>
+                        )}
+
+                        <div className="grid-2" style={{ gap: "0.75rem" }}>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="chk-name">Full Name</label>
+                            <input
+                              id="chk-name"
+                              required
+                              maxLength={100}
+                              value={customerName}
+                              onChange={(e) => setCustomerName(e.target.value)}
+                              placeholder="Your full name"
+                            />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="chk-phone">Phone / M-Pesa Number</label>
+                            <input
+                              id="chk-phone"
+                              type="tel"
+                              required
+                              maxLength={24}
+                              value={phone}
+                              onChange={(e) => setPhone(e.target.value)}
+                              placeholder="07XX XXX XXX"
+                            />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="chk-email">Email</label>
+                            <input
+                              id="chk-email"
+                              type="email"
+                              value={email}
+                              onChange={(e) => setEmail(e.target.value)}
+                              placeholder="For receipt copy"
+                            />
+                          </div>
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="chk-note">Delivery Location / Note (Optional)</label>
+                            <input
+                              id="chk-note"
+                              maxLength={140}
+                              value={deliveryNote}
+                              onChange={(e) => setDeliveryNote(e.target.value)}
+                              placeholder="Estate, pickup, or delivery note"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="cart-submit-row">
+                          <button type="submit" className="btn btn-primary" disabled={submittingOrder}>
+                            {submittingOrder ? <Loader2 size={14} className="spin-icon" /> : <Receipt size={14} />}
+                            {submittingOrder ? "Verifying Order..." : "Complete Order & Get Receipt"}
+                          </button>
+                          <span className="eyebrow" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
+                            <ShieldCheck size={13} /> Server-Verified Official Slip
+                          </span>
+                        </div>
+                      </form>
+                    )}
                   </>
                 )}
               </aside>
@@ -766,52 +979,127 @@ export default function ShopPage() {
                       ))}
                     </div>
 
-                    <form id="drawer-checkout-form" onSubmit={completeOrder} className="cart-checkout-form">
-                      <p className="eyebrow">Checkout Details</p>
-                      {checkoutError && (
-                        <div className="notice notice-error" role="alert">
-                          {checkoutError}
+                    {!session ? (
+                      <div className="checkout-auth-gate">
+                        <p className="eyebrow">Account Required</p>
+                        <p style={{ color: "var(--grey)", fontSize: "0.86rem", lineHeight: 1.5 }}>
+                          Sign in with Google or email to submit Payment First (or Pay on Delivery if approved).
+                        </p>
+                        {checkoutError && (
+                          <div className="notice notice-error" role="alert">
+                            {checkoutError}
+                          </div>
+                        )}
+                        <GoogleSignInButton
+                          nextPath="/shop?bag=1"
+                          onError={(msg) => setCheckoutError(msg)}
+                        />
+                        <Link
+                          href="/account?next=/shop?bag=1"
+                          className="btn btn-glass"
+                          onClick={() => setCartOpen(false)}
+                        >
+                          <UserIcon size={14} />
+                          Use Email / Password
+                        </Link>
+                      </div>
+                    ) : (
+                      <form id="drawer-checkout-form" onSubmit={completeOrder} className="cart-checkout-form">
+                        <div className="checkout-user-strip">
+                          <span className="mono" style={{ fontSize: "0.72rem", color: "var(--off)" }}>
+                            {session.user.email}
+                          </span>
+                          <span className="mono" style={{ fontSize: "0.68rem", color: canPayOnDelivery ? "#86efac" : "var(--grey)" }}>
+                            {canPayOnDelivery ? "POD Approved" : "Payment First"}
+                          </span>
                         </div>
-                      )}
-                      <div className="field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="dr-name">Full Name</label>
-                        <input
-                          id="dr-name"
-                          required
-                          maxLength={100}
-                          value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder="Your full name"
-                        />
-                      </div>
-                      <div className="field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="dr-phone">Phone / M-Pesa Number</label>
-                        <input
-                          id="dr-phone"
-                          type="tel"
-                          required
-                          maxLength={24}
-                          value={phone}
-                          onChange={(e) => setPhone(e.target.value)}
-                          placeholder="07XX XXX XXX"
-                        />
-                      </div>
-                      <div className="field" style={{ marginBottom: 0 }}>
-                        <label htmlFor="dr-note">Delivery Location (Optional)</label>
-                        <input
-                          id="dr-note"
-                          maxLength={140}
-                          value={deliveryNote}
-                          onChange={(e) => setDeliveryNote(e.target.value)}
-                          placeholder="Estate or pickup preference"
-                        />
-                      </div>
-                    </form>
+
+                        {checkoutError && (
+                          <div className="notice notice-error" role="alert">
+                            {checkoutError}
+                          </div>
+                        )}
+
+                        <div className="drawer-pay-pills">
+                          <button
+                            type="button"
+                            className={`drawer-pay-pill ${paymentMethod === "payment_first" ? "active" : ""}`}
+                            onClick={() => setPaymentMethod("payment_first")}
+                          >
+                            Payment First
+                          </button>
+                          <button
+                            type="button"
+                            className={`drawer-pay-pill ${paymentMethod === "pay_on_delivery" ? "active" : ""}`}
+                            disabled={!canPayOnDelivery}
+                            onClick={() => {
+                              if (canPayOnDelivery) setPaymentMethod("pay_on_delivery");
+                            }}
+                            title={
+                              canPayOnDelivery
+                                ? "Approved for Pay on Delivery"
+                                : "Pay on Delivery is reserved for approved accounts"
+                            }
+                          >
+                            {!canPayOnDelivery && <Lock size={11} />}
+                            Pay on Delivery
+                          </button>
+                        </div>
+
+                        {paymentMethod === "payment_first" && (
+                          <div className="field" style={{ marginBottom: 0 }}>
+                            <label htmlFor="dr-payref">M-Pesa / Payment Code</label>
+                            <input
+                              id="dr-payref"
+                              required
+                              maxLength={40}
+                              value={paymentReference}
+                              onChange={(e) => setPaymentReference(e.target.value)}
+                              placeholder="e.g. UBH8X4K29P"
+                            />
+                          </div>
+                        )}
+
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor="dr-name">Full Name</label>
+                          <input
+                            id="dr-name"
+                            required
+                            maxLength={100}
+                            value={customerName}
+                            onChange={(e) => setCustomerName(e.target.value)}
+                            placeholder="Your full name"
+                          />
+                        </div>
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor="dr-phone">Phone / M-Pesa Number</label>
+                          <input
+                            id="dr-phone"
+                            type="tel"
+                            required
+                            maxLength={24}
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="07XX XXX XXX"
+                          />
+                        </div>
+                        <div className="field" style={{ marginBottom: 0 }}>
+                          <label htmlFor="dr-note">Delivery Location (Optional)</label>
+                          <input
+                            id="dr-note"
+                            maxLength={140}
+                            value={deliveryNote}
+                            onChange={(e) => setDeliveryNote(e.target.value)}
+                            placeholder="Estate or pickup preference"
+                          />
+                        </div>
+                      </form>
+                    )}
                   </>
                 )}
               </div>
 
-              {cart.length > 0 && (
+              {cart.length > 0 && session && (
                 <div className="cart-drawer-foot">
                   <div className="cart-drawer-total-row">
                     <span className="eyebrow">Total</span>
@@ -824,9 +1112,10 @@ export default function ShopPage() {
                     form="drawer-checkout-form"
                     className="btn btn-primary"
                     style={{ width: "100%" }}
+                    disabled={submittingOrder}
                   >
-                    <Receipt size={14} />
-                    Complete Order &amp; Get Receipt
+                    {submittingOrder ? <Loader2 size={14} className="spin-icon" /> : <Receipt size={14} />}
+                    {submittingOrder ? "Verifying Order..." : "Complete Order & Get Receipt"}
                   </button>
                 </div>
               )}

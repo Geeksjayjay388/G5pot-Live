@@ -36,6 +36,15 @@ export interface CartItem {
   image?: string;
 }
 
+export type PaymentMethod = "payment_first" | "pay_on_delivery";
+
+export type OrderStatus =
+  | "awaiting_verification"
+  | "paid"
+  | "pay_on_delivery"
+  | "dispatched"
+  | "cancelled";
+
 export interface GalleryPhoto {
   id: string;
   title: string;

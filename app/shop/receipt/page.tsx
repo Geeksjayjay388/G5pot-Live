@@ -259,7 +259,12 @@ export default function ShopReceiptPage() {
                       animate={{ scale: 1, opacity: 1 }}
                       transition={{ delay: 0.16, type: "spring", stiffness: 280, damping: 18 }}
                     >
-                      <CheckCircle2 size={13} /> Order Confirmed · Ready
+                      <CheckCircle2 size={13} />{" "}
+                      {receipt.paymentMethod === "pay_on_delivery"
+                        ? "Approved · Pay on Delivery"
+                        : receipt.paymentStatus === "paid"
+                          ? "Paid · Order Confirmed"
+                          : "Payment Submitted · Verifying"}
                     </motion.span>
                     <div className="bank-receipt-timestamp">
                       <span className="bank-receipt-time-label mono">Transaction Timestamp</span>
@@ -286,8 +291,12 @@ export default function ShopReceiptPage() {
                         <span className="bank-cell-value mono">{receipt.receiptNo}</span>
                       </div>
                       <div className="bank-meta-cell">
-                        <span className="bank-cell-label mono">Transaction Type</span>
-                        <span className="bank-cell-value">Official Merch Order</span>
+                        <span className="bank-cell-label mono">Payment Method</span>
+                        <span className="bank-cell-value">
+                          {receipt.paymentMethod === "pay_on_delivery"
+                            ? "Pay on Delivery (Approved Account)"
+                            : "Payment First (M-Pesa / Transfer)"}
+                        </span>
                       </div>
                       <div className="bank-meta-cell">
                         <span className="bank-cell-label mono">Customer Name</span>
@@ -297,13 +306,21 @@ export default function ShopReceiptPage() {
                         <span className="bank-cell-label mono">Phone / M-Pesa</span>
                         <span className="bank-cell-value mono">{receipt.phone}</span>
                       </div>
-                      <div className="bank-meta-cell">
-                        <span className="bank-cell-label mono">Payment Channel</span>
-                        <span className="bank-cell-value">M-Pesa / Studio Confirmation</span>
-                      </div>
+                      {receipt.paymentReference && (
+                        <div className="bank-meta-cell">
+                          <span className="bank-cell-label mono">Payment Ref Code</span>
+                          <span className="bank-cell-value mono">{receipt.paymentReference}</span>
+                        </div>
+                      )}
                       <div className="bank-meta-cell">
                         <span className="bank-cell-label mono">Settlement Status</span>
-                        <span className="bank-cell-value">Confirmed · Pending Payment Ref</span>
+                        <span className="bank-cell-value">
+                          {receipt.paymentStatus === "paid"
+                            ? "Paid · Verified"
+                            : receipt.paymentMethod === "pay_on_delivery"
+                              ? "Pay on Delivery · Due at Handover"
+                              : "Payment Submitted · Studio Verifying"}
+                        </span>
                       </div>
                       {receipt.email && (
                         <div className="bank-meta-cell">
@@ -388,8 +405,18 @@ export default function ShopReceiptPage() {
                       <span>G5POT LIVE TREASURY · OFFICIAL SLIP</span>
                     </div>
                     <p className="bank-notice-line">
-                      No online card charge was made yet. Present or send reference{" "}
-                      <strong>{receipt.receiptNo}</strong> to G5POT LIVE to confirm M-Pesa payment &amp; delivery.
+                      {receipt.paymentMethod === "pay_on_delivery" ? (
+                        <>
+                          Pay on Delivery is active for this approved account. Keep reference{" "}
+                          <strong>{receipt.receiptNo}</strong> ready when your order arrives.
+                        </>
+                      ) : (
+                        <>
+                          Payment-first order recorded with code{" "}
+                          <strong>{receipt.paymentReference || receipt.receiptNo}</strong>. G5POT LIVE will verify payment and confirm dispatch for{" "}
+                          <strong>{receipt.receiptNo}</strong>.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>

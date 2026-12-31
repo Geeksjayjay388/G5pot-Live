@@ -5047,6 +5047,417 @@ main {
   flex-shrink: 0;
 }
 
+/* User Auth, Google Sign-In & Checkout Payment Rules */
+.nav-account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.36rem 0.72rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--white);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.nav-account-btn:hover,
+.nav-account-btn.active {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: var(--white);
+}
+
+.nav-account-avatar {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.auth-shell {
+  min-height: calc(100dvh - 13rem);
+  display: grid;
+  place-items: center;
+  padding: clamp(1.25rem, 4vw, 3.25rem) 0 clamp(2.5rem, 5vw, 4rem);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 470px;
+  border-radius: var(--r-xl);
+  padding: clamp(1.65rem, 4vw, 2.65rem);
+  display: grid;
+  gap: 1.35rem;
+}
+
+.auth-header {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.auth-brand-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.brand-logo-auth {
+  height: 26px;
+  width: auto;
+  display: block;
+}
+
+.btn-google {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.9rem 1.35rem;
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid #d9d6ce;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  text-transform: none;
+  justify-content: center;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+
+.btn-google:hover:not(:disabled) {
+  background: #f3f1eb;
+  border-color: #ffffff;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  color: var(--grey);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  padding: 0.15rem 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.auth-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.3rem;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.auth-mode-tab {
+  padding: 0.62rem 0.85rem;
+  border-radius: var(--r-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--grey);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.auth-mode-tab:hover {
+  color: var(--white);
+}
+
+.auth-mode-tab.active {
+  background: var(--white);
+  color: #0b0b0b;
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.auth-password-wrap {
+  position: relative;
+}
+
+.auth-password-wrap input {
+  padding-right: 2.85rem;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  color: var(--grey);
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.auth-password-toggle:hover {
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.auth-submit-btn {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 0.25rem;
+}
+
+.auth-footnote {
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--grey);
+}
+
+.auth-footnote svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--off);
+}
+
+.account-page-shell {
+  display: grid;
+  gap: 1.65rem;
+  padding-bottom: 2rem;
+}
+
+.account-card {
+  border-radius: var(--r-xl);
+  padding: clamp(1.5rem, 3.5vw, 2.25rem);
+  display: grid;
+  gap: 1.35rem;
+  align-content: start;
+}
+
+.account-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.account-avatar-img,
+.account-avatar-fallback {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--white);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.account-privilege-box {
+  border-top: 1px solid var(--line);
+  padding-top: 1.15rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--r-pill);
+}
+
+.account-badge-pod {
+  color: #bbf7d0;
+  background: rgba(20, 83, 45, 0.45);
+  border: 1px solid rgba(134, 239, 172, 0.45);
+}
+
+.account-badge-prepay {
+  color: #f4f2ec;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--glass-border);
+}
+
+.account-orders-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.account-order-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+}
+
+.checkout-auth-gate {
+  margin-top: 1rem;
+  padding: clamp(1.25rem, 3vw, 1.75rem);
+  border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  display: grid;
+  gap: 1rem;
+}
+
+.checkout-auth-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 620px) {
+  .checkout-auth-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.checkout-user-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--r-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+}
+
+.payment-method-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 680px) {
+  .payment-method-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.payment-method-card {
+  text-align: left;
+  padding: 0.95rem 1rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--white);
+  display: grid;
+  gap: 0.35rem;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.payment-method-card.active {
+  border-color: var(--white);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.payment-method-card.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.payment-method-card p {
+  font-size: 0.8rem;
+  color: var(--grey);
+  line-height: 1.45;
+}
+
+.payment-method-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.payment-tag {
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  color: var(--off);
+}
+
+.payment-tag-approved {
+  color: #bbf7d0;
+  border-color: rgba(134, 239, 172, 0.45);
+  background: rgba(20, 83, 45, 0.4);
+}
+
+.drawer-pay-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.drawer-pay-pill {
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--off);
+  font-size: 0.76rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.drawer-pay-pill.active {
+  background: var(--white);
+  color: #0b0b0b;
+  border-color: var(--white);
+}
+
+.drawer-pay-pill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.admin-order-card {
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.admin-order-badge {
+  font-size: 0.72rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--glass-border);
+  color: var(--off);
+  background: rgba(255, 255, 255, 0.05);
+}
+
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

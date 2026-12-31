@@ -30,11 +30,14 @@ import {
   Search,
   X,
   Camera,
+  Receipt,
+  Truck,
 } from "lucide-react";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseBrowser } from "@/lib/supabase";
 import { resolveAdminIdentity } from "@/lib/admin-identity";
-import type { Episode } from "@/lib/types";
+import type { Episode, OrderStatus } from "@/lib/types";
+import type { PodAllowedUser, StoredOrder } from "@/lib/orders-store";
 import AdminImagePicker from "./AdminImagePicker";
 
 type AuthMode = "signin" | "reset";
@@ -43,6 +46,7 @@ type AdminTab =
   | "episodes"
   | "events"
   | "products"
+  | "orders"
   | "pictures"
   | "rsvps"
   | "messages"
@@ -173,6 +177,11 @@ export default function AdminConsole() {
   const [galleryMissingTable, setGalleryMissingTable] = useState(false);
   const [rsvps, setRsvps] = useState<RsvpRow[]>([]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [orders, setOrders] = useState<StoredOrder[]>([]);
+  const [podUsers, setPodUsers] = useState<PodAllowedUser[]>([]);
+  const [podEmailInput, setPodEmailInput] = useState("");
+  const [podNameInput, setPodNameInput] = useState("");
+  const [podNoteInput, setPodNoteInput] = useState("");
 
   // Filters
   const [rsvpQuery, setRsvpQuery] = useState("");
@@ -276,7 +285,7 @@ export default function AdminConsole() {
     if (!supabase || !session?.user) return;
     setLoadingData(true);
     try {
-      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes] = await Promise.all([
+      const [epRes, evRes, prRes, galRes, rsRes, msRes, ytRes, metaRes, ordRes] = await Promise.all([
         supabase.from("episodes").select("*").order("published_at", { ascending: false, nullsFirst: false }),
         supabase.from("events").select("*").order("starts_at", { ascending: false, nullsFirst: false }),
         supabase.from("products").select("*").order("created_at", { ascending: false }),
@@ -287,6 +296,12 @@ export default function AdminConsole() {
         fetch("/api/catalog-meta", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : { products: {}, events: {} }))
           .catch(() => ({ products: {}, events: {} })),
+        fetch("/api/admin/orders", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : { orders: [], podUsers: [] }))
+          .catch(() => ({ orders: [], podUsers: [] })),
       ]);
 
       const metaProducts = (metaRes?.products ?? {}) as Record<string, { imageUrl?: string | null; description?: string }>;
@@ -319,6 +334,8 @@ export default function AdminConsole() {
       }
       setRsvps(rsRes.error ? [] : ((rsRes.data as RsvpRow[]) ?? []));
       setMessages(msRes.error ? [] : ((msRes.data as MessageRow[]) ?? []));
+      setOrders(Array.isArray(ordRes?.orders) ? ordRes.orders : []);
+      setPodUsers(Array.isArray(ordRes?.podUsers) ? ordRes.podUsers : []);
       setYtEpisodes(Array.isArray(ytRes?.episodes) ? ytRes.episodes.filter((e: Episode) => !e.placeholder) : []);
     } finally {
       setLoadingData(false);
@@ -1245,6 +1262,7 @@ export default function AdminConsole() {
     { id: "episodes", label: "Episodes", Icon: Tv, badge: liveEpisodes.length },
     { id: "events", label: "Events", Icon: Ticket, badge: events.length },
     { id: "products", label: "Shop", Icon: ShoppingBag, badge: products.length },
+    { id: "orders", label: "Orders & POD", Icon: Receipt, badge: orders.length },
     { id: "pictures", label: "Pictures", Icon: Camera, badge: galleryPhotos.length },
     { id: "rsvps", label: "RSVPs", Icon: Ticket, badge: rsvps.length },
     { id: "messages", label: "Inbox", Icon: MessageSquare, badge: messages.length },
@@ -2103,6 +2121,210 @@ export default function AdminConsole() {
                             )}
                           </div>
                         </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* ===================== ORDERS & PAY ON DELIVERY ===================== */}
+          {tab === "orders" && (
+            <div className="admin-section-stack">
+              <div className="admin-panel-head">
+                <div>
+                  <h2 style={{ fontSize: "1.9rem", color: "var(--white)" }}>Orders &amp; Pay on Delivery</h2>
+                  <p className="mono" style={{ fontSize: "0.75rem", color: "var(--grey)", marginTop: "0.2rem" }}>
+                    Standard users pay first; only approved emails below can select Pay on Delivery.
+                  </p>
+                </div>
+              </div>
+
+              {/* Approved Pay-on-Delivery Allowlist */}
+              <section className="glass admin-panel" style={{ gap: "1rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Truck size={16} color="#86efac" />
+                  <h3 style={{ color: "var(--white)", fontSize: "1.25rem" }}>
+                    Approved Pay-on-Delivery Accounts ({podUsers.length})
+                  </h3>
+                </div>
+
+                {role === "admin" && (
+                  <form
+                    className="grid-2"
+                    style={{ gap: "0.75rem", alignItems: "end" }}
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!session?.access_token) return;
+                      setSaving(true);
+                      try {
+                        const res = await fetch("/api/admin/orders", {
+                          method: "POST",
+                          headers: {
+                            "Content-Type": "application/json",
+                            Authorization: `Bearer ${session.access_token}`,
+                          },
+                          body: JSON.stringify({
+                            email: podEmailInput,
+                            name: podNameInput,
+                            note: podNoteInput,
+                          }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          flash(false, data.error ?? "Could not approve account.");
+                          return;
+                        }
+                        setPodUsers(Array.isArray(data.podUsers) ? data.podUsers : []);
+                        setPodEmailInput("");
+                        setPodNameInput("");
+                        setPodNoteInput("");
+                        flash(true, "Pay on Delivery enabled for user.");
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  >
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="pod-email">Customer Email (Google / Account)</label>
+                      <input
+                        id="pod-email"
+                        type="email"
+                        required
+                        value={podEmailInput}
+                        onChange={(e) => setPodEmailInput(e.target.value)}
+                        placeholder="vipbuyer@gmail.com"
+                      />
+                    </div>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label htmlFor="pod-name">Name / Note (Optional)</label>
+                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                        <input
+                          id="pod-name"
+                          value={podNameInput}
+                          onChange={(e) => setPodNameInput(e.target.value)}
+                          placeholder="Client name or studio VIP"
+                        />
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={saving} style={{ flexShrink: 0 }}>
+                          <Plus size={13} /> Allow POD
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
+                {podUsers.length === 0 ? (
+                  <p className="admin-empty">
+                    No Pay-on-Delivery accounts added yet. Currently all customers must complete Payment First.
+                  </p>
+                ) : (
+                  <div className="admin-media-list">
+                    {podUsers.map((u) => (
+                      <div key={u.email} className="admin-media-row">
+                        <div className="admin-row-main">
+                          <p className="admin-row-title">{u.email}</p>
+                          <p className="mono admin-row-sub">
+                            {u.name ? `${u.name} · ` : ""}Added {new Date(u.addedAt).toLocaleDateString("en-KE")}
+                          </p>
+                        </div>
+                        {role === "admin" && (
+                          <button
+                            type="button"
+                            className="btn btn-glass btn-sm"
+                            disabled={saving}
+                            onClick={async () => {
+                              if (!session?.access_token) return;
+                              setSaving(true);
+                              try {
+                                const res = await fetch("/api/admin/orders", {
+                                  method: "DELETE",
+                                  headers: {
+                                    "Content-Type": "application/json",
+                                    Authorization: `Bearer ${session.access_token}`,
+                                  },
+                                  body: JSON.stringify({ email: u.email }),
+                                });
+                                const data = await res.json().catch(() => ({}));
+                                if (res.ok) {
+                                  setPodUsers(Array.isArray(data.podUsers) ? data.podUsers : []);
+                                  flash(true, `Removed Pay on Delivery for ${u.email}.`);
+                                }
+                              } finally {
+                                setSaving(false);
+                              }
+                            }}
+                          >
+                            <Trash2 size={12} /> Revoke
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Submitted Orders List */}
+              <section className="glass admin-panel" style={{ gap: "1rem" }}>
+                <h3 style={{ color: "var(--white)", fontSize: "1.25rem" }}>
+                  Customer Orders ({orders.length})
+                </h3>
+                {orders.length === 0 ? (
+                  <p className="admin-empty">No orders submitted yet.</p>
+                ) : (
+                  <div style={{ display: "grid", gap: "0.85rem" }}>
+                    {orders.map((ord) => (
+                      <article key={ord.id} className="admin-order-card">
+                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+                          <div>
+                            <strong style={{ color: "var(--white)", fontSize: "1.05rem" }}>
+                              {ord.receiptNo} · KES {ord.totalKes.toLocaleString()}
+                            </strong>
+                            <p className="mono" style={{ fontSize: "0.74rem", color: "var(--grey)", marginTop: "0.15rem" }}>
+                              {ord.customerName} ({ord.userEmail}) · {ord.phone}
+                            </p>
+                          </div>
+                          <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", alignItems: "center" }}>
+                            <span className="mono admin-order-badge">
+                              {ord.paymentMethod === "pay_on_delivery" ? "Pay on Delivery" : `Payment First (${ord.paymentReference})`}
+                            </span>
+                            {role === "admin" && (
+                              <select
+                                aria-label={`Status for ${ord.receiptNo}`}
+                                value={ord.paymentStatus}
+                                onChange={async (e) => {
+                                  const nextStatus = e.target.value as OrderStatus;
+                                  if (!session?.access_token) return;
+                                  const res = await fetch("/api/admin/orders", {
+                                    method: "PATCH",
+                                    headers: {
+                                      "Content-Type": "application/json",
+                                      Authorization: `Bearer ${session.access_token}`,
+                                    },
+                                    body: JSON.stringify({ orderId: ord.id, paymentStatus: nextStatus }),
+                                  });
+                                  if (res.ok) {
+                                    setOrders((prev) =>
+                                      prev.map((x) => (x.id === ord.id ? { ...x, paymentStatus: nextStatus } : x)),
+                                    );
+                                    flash(true, `${ord.receiptNo} marked ${nextStatus.replace(/_/g, " ")}.`);
+                                  }
+                                }}
+                                style={{ width: "auto", padding: "0.35rem 0.6rem", fontSize: "0.76rem" }}
+                              >
+                                <option value="awaiting_verification">Awaiting Verification</option>
+                                <option value="paid">Paid</option>
+                                <option value="pay_on_delivery">Pay on Delivery</option>
+                                <option value="dispatched">Dispatched</option>
+                                <option value="cancelled">Cancelled</option>
+                              </select>
+                            )}
+                          </div>
+                        </div>
+                        <p className="mono" style={{ fontSize: "0.75rem", color: "#cbc8c0" }}>
+                          {ord.items.map((i) => `${i.name} (${i.size}) ×${i.qty}`).join(" · ")}
+                          {ord.deliveryNote ? ` — Delivery: ${ord.deliveryNote}` : ""}
+                        </p>
                       </article>
                     ))}
                   </div>

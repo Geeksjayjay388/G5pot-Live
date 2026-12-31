@@ -101,9 +101,16 @@ $$;
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, role)
-  values (new.id, 'fan')
-  on conflict (id) do nothing;
+  insert into public.profiles (id, role, email, full_name)
+  values (
+    new.id,
+    'fan',
+    new.email,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', '')
+  )
+  on conflict (id) do update
+    set email = excluded.email,
+        full_name = case when excluded.full_name <> '' then excluded.full_name else public.profiles.full_name end;
   return new;
 end;
 $$;
@@ -257,4 +264,24 @@ drop policy if exists "g5pot media admin delete" on storage.objects;
 create policy "g5pot media admin delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'g5pot-media' and public.is_admin());
+
+-- User accounts & Pay-on-Delivery eligibility
+alter table public.profiles add column if not exists email text;
+alter table public.profiles add column if not exists full_name text default '';
+alter table public.profiles add column if not exists allow_pay_on_delivery boolean not null default false;
+
+drop policy if exists "profiles admin update" on public.profiles;
+create policy "profiles admin update" on public.profiles
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
+
+drop policy if exists "orders user insert" on public.orders;
+create policy "orders user insert" on public.orders
+  for insert to authenticated
+  with check (user_id = auth.uid());
+
+grant update on public.profiles to authenticated;
+grant insert on public.orders to authenticated;
+
 

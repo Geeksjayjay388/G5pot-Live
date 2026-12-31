@@ -36,6 +36,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://g5pot-live.vercel.app"),
   title: "G5POT LIVE — The Broadcast",
   description: "Unfiltered conversations. Real culture. Unscripted energy. Shows, events, exclusive content, merch, and live radio.",
   openGraph: { title: "G5POT LIVE — The Broadcast", type: "website" },

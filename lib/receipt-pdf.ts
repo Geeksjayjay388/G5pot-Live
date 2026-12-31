@@ -1,4 +1,4 @@
-import type { CartItem } from "@/lib/types";
+import type { CartItem, OrderStatus, PaymentMethod } from "@/lib/types";
 
 export interface PrintableOrderReceipt {
   receiptNo: string;
@@ -9,6 +9,9 @@ export interface PrintableOrderReceipt {
   deliveryNote: string;
   items: CartItem[];
   totalKes: number;
+  paymentMethod?: PaymentMethod;
+  paymentReference?: string;
+  paymentStatus?: OrderStatus;
 }
 
 async function loadBrandLogoDataUrl(): Promise<string | null> {
@@ -95,13 +98,21 @@ export async function downloadReceiptPdf(receipt: PrintableOrderReceipt): Promis
   doc.setFontSize(20);
   doc.text(`Receipt ${receipt.receiptNo}`, margin + 18, y + 95);
 
+  const isPod = receipt.paymentMethod === "pay_on_delivery";
+  const statusBadgeText =
+    receipt.paymentStatus === "paid"
+      ? "PAID · CONFIRMED"
+      : isPod
+        ? "APPROVED · PAY ON DELIVERY"
+        : "PAYMENT REF · VERIFYING";
+
   // Right side badge & timestamp on header
   doc.setFillColor(20, 83, 45);
-  doc.roundedRect(pageWidth - margin - 170, y + 18, 152, 22, 3, 3, "F");
+  doc.roundedRect(pageWidth - margin - 182, y + 18, 164, 22, 3, 3, "F");
   doc.setTextColor(220, 252, 231);
   doc.setFont("courier", "bold");
-  doc.setFontSize(8);
-  doc.text("CONFIRMED · READY", pageWidth - margin - 94, y + 32, {
+  doc.setFontSize(7.8);
+  doc.text(statusBadgeText, pageWidth - margin - 100, y + 32, {
     align: "center",
   });
 
@@ -128,14 +139,27 @@ export async function downloadReceiptPdf(receipt: PrintableOrderReceipt): Promis
   doc.text("01 / TRANSACTION & CUSTOMER DETAILS", margin, y);
   y += 8;
 
+  const paymentMethodLabel = isPod
+    ? "Pay on Delivery (Approved)"
+    : "Payment First (M-Pesa / Transfer)";
+
+  const settlementLabel =
+    receipt.paymentStatus === "paid"
+      ? "Paid · Verified"
+      : isPod
+        ? "Pay on Delivery · Due at Handover"
+        : "Payment Submitted · Verifying";
+
   const metaFields: Array<[string, string]> = [
     ["REFERENCE NO.", receipt.receiptNo],
-    ["TRANSACTION TYPE", "Official Merch Order"],
+    ["PAYMENT METHOD", paymentMethodLabel],
     ["CUSTOMER NAME", receipt.customerName],
     ["PHONE / M-PESA", receipt.phone],
-    ["PAYMENT CHANNEL", "M-Pesa / Studio Confirmation"],
-    ["SETTLEMENT STATUS", "Pending Verification"],
+    ["SETTLEMENT STATUS", settlementLabel],
   ];
+  if (receipt.paymentReference) {
+    metaFields.push(["PAYMENT REF CODE", receipt.paymentReference]);
+  }
   if (receipt.email) metaFields.push(["EMAIL ADDRESS", receipt.email]);
   if (receipt.deliveryNote) metaFields.push(["DELIVERY / NOTE", receipt.deliveryNote]);
 
@@ -286,7 +310,9 @@ export async function downloadReceiptPdf(receipt: PrintableOrderReceipt): Promis
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
   doc.setTextColor(75, 73, 66);
-  const footerNote = `No online card charge was made yet. Send reference ${receipt.receiptNo} to G5POT LIVE to confirm payment & delivery.`;
+  const footerNote = isPod
+    ? `Pay on Delivery is enabled for this approved account. Keep reference ${receipt.receiptNo} ready when your order arrives.`
+    : `Payment-first order recorded (${receipt.paymentReference || receipt.receiptNo}). G5POT LIVE will verify payment and confirm dispatch.`;
   const wrappedFooter = doc.splitTextToSize(footerNote, contentWidth);
   doc.text(wrappedFooter, margin, y);
 
