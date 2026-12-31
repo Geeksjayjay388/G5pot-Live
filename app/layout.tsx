@@ -84,6 +84,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <Link href="/live">Live</Link>
                 <Link href="/shop">Shop</Link>
                 <Link href="/about">Bookings</Link>
+                <Link href="/privacy">Privacy</Link>
+                <Link href="/terms">Terms</Link>
                 <a href="https://youtube.com/@hhthepriest" target="_blank" rel="noreferrer">
                   YouTube @hhthepriest
                 </a>

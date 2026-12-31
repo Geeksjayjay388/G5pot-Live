@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Send,
@@ -14,11 +14,31 @@ import {
 import YouTubeIcon from "@/components/YouTubeIcon";
 import { SCHEDULE } from "@/lib/placeholders";
 import { Reveal } from "@/components/MotionPrimitives";
+import { getSupabaseBrowser } from "@/lib/supabase";
 
 interface ChatMsg {
+  id?: string;
   name: string;
   text: string;
   at: string;
+}
+
+function messageKey(m: ChatMsg): string {
+  return m.id || `${m.name}|${m.text}|${m.at}`;
+}
+
+function mergeChatMessages(existing: ChatMsg[], incoming: ChatMsg[]): ChatMsg[] {
+  const seen = new Set<string>();
+  const out: ChatMsg[] = [];
+  for (const m of [...existing, ...incoming]) {
+    if (!m || !m.name || !m.text) continue;
+    const key = messageKey(m);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(m);
+  }
+  out.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  return out.slice(-50);
 }
 
 interface LiveState {
@@ -42,12 +62,27 @@ export default function LivePage() {
     url: "https://www.youtube.com/@hhthepriest",
     handle: "@hhthepriest",
   });
+  const supabase = useMemo(() => getSupabaseBrowser(), []);
   const logRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
 
-  async function checkLive() {
+  const fetchChat = useCallback(async () => {
+    try {
+      const r = await fetch("/api/chat", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      if (Array.isArray(d?.messages)) {
+        setMsgs((prev) => mergeChatMessages(prev, d.messages as ChatMsg[]));
+      }
+    } catch {
+      // Keep existing chat state quietly
+    }
+  }, []);
+
+  const checkLive = useCallback(async () => {
     setCheckingLive(true);
     try {
-      const res = await fetch("/api/live");
+      const res = await fetch("/api/live", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setLiveState({
@@ -63,32 +98,83 @@ export default function LivePage() {
     } finally {
       setCheckingLive(false);
     }
-  }
-
-  useEffect(() => {
-    void checkLive();
-    const id = window.setInterval(() => void checkLive(), 60_000);
-
-    fetch("/api/chat")
-      .then((r) => (r.ok ? r.json() : { messages: [] }))
-      .then((d) => {
-        if (Array.isArray(d?.messages)) setMsgs(d.messages);
-      })
-      .catch(() => {});
-
-    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
-    if (logRef.current) {
+    void checkLive();
+    void fetchChat();
+
+    const liveInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void checkLive();
+    }, 60_000);
+
+    // Visibility-aware polling fallback so chat stays live even without Realtime replication enabled
+    const chatInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchChat();
+    }, 8_000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void checkLive();
+        void fetchChat();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    // Instant Supabase Realtime listener when enabled for public.chat_messages
+    const channel = supabase
+      ? supabase
+          .channel("g5pot-studio-chat")
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "chat_messages" },
+            (payload) => {
+              const row = payload.new as {
+                id?: string;
+                name?: string;
+                text?: string;
+                created_at?: string;
+              };
+              if (!row?.name || !row?.text) return;
+              const next: ChatMsg = {
+                id: row.id,
+                name: row.name,
+                text: row.text,
+                at: row.created_at || new Date().toISOString(),
+              };
+              setMsgs((prev) => mergeChatMessages(prev, [next]));
+            },
+          )
+          .subscribe()
+      : null;
+
+    return () => {
+      window.clearInterval(liveInterval);
+      window.clearInterval(chatInterval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (supabase && channel) void supabase.removeChannel(channel);
+    };
+  }, [supabase, checkLive, fetchChat]);
+
+  useEffect(() => {
+    if (logRef.current && stickToBottomRef.current) {
       logRef.current.scrollTop = logRef.current.scrollHeight;
     }
   }, [msgs]);
+
+  function handleChatScroll() {
+    const el = logRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 72;
+  }
 
   async function send(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
+    const nameVal = String(fd.get("name") ?? "");
+    const textVal = String(fd.get("text") ?? "");
     setSending(true);
     setError("");
 
@@ -96,16 +182,18 @@ export default function LivePage() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: fd.get("name"), text: fd.get("text") }),
+        body: JSON.stringify({ name: nameVal, text: textVal }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Message rejected.");
         return;
       }
-      setMsgs((m) => [...m.slice(-49), data.message]);
+      stickToBottomRef.current = true;
+      setMsgs((prev) => mergeChatMessages(prev, [data.message as ChatMsg]));
       setMsgText("");
-      form.reset();
+      const textInput = form.elements.namedItem("text") as HTMLInputElement | null;
+      if (textInput) textInput.value = "";
     } catch {
       setError("Network error — could not send message.");
     } finally {
@@ -310,7 +398,7 @@ export default function LivePage() {
             </div>
 
             <div className="chat-panel glass">
-              <div className="chat-log" ref={logRef} aria-live="polite">
+              <div className="chat-log" ref={logRef} onScroll={handleChatScroll} aria-live="polite">
                 {msgs.length === 0 ? (
                   <div
                     style={{
@@ -324,7 +412,7 @@ export default function LivePage() {
                   </div>
                 ) : (
                   msgs.map((m, i) => (
-                    <div key={`${m.at}-${i}`} className="chat-msg">
+                    <div key={messageKey(m) || i} className="chat-msg">
                       <div className="chat-msg-head">
                         <strong>{m.name}</strong>
                         <time>

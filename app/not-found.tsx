@@ -1,40 +1,62 @@
 import Link from "next/link";
-import { Radio, ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Radio, Tv, ShoppingBag, CalendarDays, Info } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
+
+const QUICK_CHANNELS = [
+  { label: "Live", href: "/live", code: "05", Icon: Radio },
+  { label: "Shop", href: "/shop", code: "06", Icon: ShoppingBag },
+  { label: "Events", href: "/events", code: "03", Icon: CalendarDays },
+  { label: "About", href: "/about", code: "07", Icon: Info },
+];
 
 export default function NotFound() {
   return (
-    <div
-      style={{
-        minHeight: "56vh",
-        display: "grid",
-        placeItems: "center",
-        textAlign: "center",
-      }}
-    >
-      <div
-        className="glass"
-        style={{
-          padding: "clamp(2rem, 5vw, 3.5rem)",
-          borderRadius: "var(--r-xl)",
-          maxWidth: 520,
-          display: "grid",
-          gap: "1rem",
-          justifyItems: "center",
-        }}
-      >
-        <Radio size={28} color="#929292" />
-        <p className="eyebrow">No Signal</p>
-        <h1 style={{ fontSize: "clamp(3.2rem, 10vw, 5.5rem)", color: "var(--white)" }}>
-          Channel Offline
-        </h1>
-        <p style={{ color: "var(--grey)", fontSize: "0.95rem" }}>
-          That frequency doesn&apos;t exist on G5POT LIVE.
-        </p>
-        <Link href="/" className="btn btn-primary" style={{ marginTop: "0.5rem" }}>
-          <ArrowLeft size={14} />
-          Back to Home
-        </Link>
+    <section className="notfound-shell" aria-labelledby="notfound-title">
+      <div className="notfound-card glass-strong">
+        <div className="notfound-top">
+          <BrandLogo className="brand-logo-notfound" />
+          <span className="eyebrow">HTTP 404 · Off Frequency</span>
+        </div>
+
+        <div className="notfound-code-wrap" aria-hidden="true">
+          <span className="notfound-code">404</span>
+          <div className="notfound-scan" />
+        </div>
+
+        <div className="notfound-copy">
+          <h1 id="notfound-title">Signal Not Found</h1>
+          <p>
+            That page or frequency doesn&apos;t exist on G5POT LIVE. It may have been moved, taken offline, or mistyped.
+          </p>
+        </div>
+
+        <div className="notfound-actions">
+          <Link href="/" className="btn btn-primary">
+            <ArrowLeft size={15} />
+            Back to Home
+          </Link>
+          <Link href="/episodes" className="btn btn-glass">
+            <Tv size={15} />
+            Browse Episodes
+          </Link>
+        </div>
+
+        <div className="notfound-channels" role="navigation" aria-label="Quick channels">
+          <p className="eyebrow notfound-channels-label">Tune Back In</p>
+          <div className="notfound-channels-grid">
+            {QUICK_CHANNELS.map(({ label, href, code, Icon }) => (
+              <Link key={href} href={href} className="notfound-channel-link">
+                <span className="notfound-channel-left">
+                  <span className="mono notfound-channel-code">{code}</span>
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{label}</span>
+                </span>
+                <ArrowUpRight size={14} aria-hidden="true" className="notfound-channel-arrow" />
+              </Link>
+            ))}
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
